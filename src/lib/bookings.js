@@ -62,6 +62,8 @@ export const cancelBookingApi = (bookingId, reason) => change(() => api.post(`/b
 /** Box office sale: seats + snacks + immediate payment. food = { food_item_id: quantity }. */
 export const sellAtCounter = ({ showtimeId, seatIds, phone, method, food }) =>
   change(() => api.post('/counter/sale', { showtime_id: showtimeId, seat_ids: seatIds, guest_phone: phone, method, food }));
+/** Concession board: move a food order one step (PLACED -> PREPARING -> READY -> COLLECTED). */
+export const setFoodOrderStatus = (orderId, status) => change(() => api.put(`/food-orders/${orderId}/status`, { status }));
 /** Ticket check-in. Resolves the ticket row (the booking is copied into the local tables). */
 export const checkInTicket = (code) => change(() => api.post('/tickets/check-in', { code }));
 

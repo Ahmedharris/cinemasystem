@@ -283,6 +283,7 @@ CREATE TABLE food_item (
   item_name           VARCHAR(120) NOT NULL UNIQUE,
   category            ENUM('SNACKS','MEALS','DRINKS','DESSERTS','COMBOS') NOT NULL,
   description         VARCHAR(255) NULL,
+  emoji               VARCHAR(16) NULL,                        -- icon shown on the menu
   current_price       DECIMAL(10,2) NOT NULL,
   availability_status ENUM('AVAILABLE','UNAVAILABLE') NOT NULL DEFAULT 'AVAILABLE',
   CONSTRAINT ck_food_price CHECK (current_price >= 0)

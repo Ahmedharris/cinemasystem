@@ -6,6 +6,7 @@ use App\Http\Controllers\BookingController;
 use App\Http\Controllers\TicketController;
 use App\Http\Controllers\MovieController;
 use App\Http\Controllers\PaymentController;
+use App\Http\Controllers\FoodController;
 use App\Http\Controllers\PromotionController;
 use App\Http\Controllers\ShowtimeController;
 use App\Http\Controllers\UserController;
@@ -117,6 +118,19 @@ Route::middleware(['auth.token', 'role:ADMIN,MANAGER,BOX_OFFICE'])->group(functi
     Route::post('counter/sale', [BookingController::class, 'counterSale'])->middleware('throttle:60,1');
     Route::get('tickets/{code}', [TicketController::class, 'lookup']);
     Route::post('tickets/check-in', [TicketController::class, 'checkIn']);
+});
+
+/*
+| Module 8 - Food menu and food orders
+*/
+Route::get('food', [FoodController::class, 'index']); // public: the menu
+
+Route::middleware(['auth.token', 'role:ADMIN,MANAGER'])->group(function () {
+    Route::get('food/all', [FoodController::class, 'all']);
+    Route::post('food', [FoodController::class, 'store']);
+    Route::put('food/{id}', [FoodController::class, 'update'])->whereNumber('id');
+    Route::delete('food/{id}', [FoodController::class, 'destroy'])->whereNumber('id');
+    Route::put('food-orders/{id}/status', [FoodController::class, 'setOrderStatus'])->whereNumber('id');
 });
 
 /*

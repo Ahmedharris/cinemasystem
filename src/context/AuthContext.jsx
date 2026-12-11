@@ -3,7 +3,7 @@ import { auth, purgeBookings } from '../lib/db';
 import { api } from '../lib/api';
 import { getToken, setToken, clearToken } from '../lib/token';
 import { discardCart } from '../lib/cart';
-import { loadAccountData } from '../lib/catalogue';
+import { loadAccountData, loadPromotions, loadFood } from '../lib/catalogue';
 import { useDb } from '../hooks/useDb';
 import { Spinner } from '../components/ui/Misc';
 
@@ -48,6 +48,7 @@ export function AuthProvider({ children }) {
       clearToken();
       auth.endSession();
       purgeBookings(); // the next person on this browser must not see these bookings
+      loadPromotions(); loadFood(); // back to the public view (staff-only fields such as units sold go away)
     },
     updateProfile: async ({ full_name, phone }) => auth.mirror((await api.put('/auth/profile', { full_name, phone: phone || null })).user),
     changePassword: async (current_password, new_password) => startFrom(await api.put('/auth/password', { current_password, new_password }))

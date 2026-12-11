@@ -1178,6 +1178,17 @@ export function syncBookings(bundle, { replaceAll = false } = {}) {
   save();
 }
 
+/* Module 8 - the food menu (food_item) lives in MySQL. Everybody receives the whole menu (sold-out items included);
+   staff also receive units_sold. */
+export function syncFood({ food }) {
+  data.food_item = food.map((f) => ({
+    food_item_id: f.food_item_id, item_name: f.item_name, category: f.category, description: f.description || '',
+    emoji: f.emoji || '🍽️', current_price: Number(f.current_price), availability_status: f.availability_status,
+    ...(f.units_sold != null ? { units_sold: Number(f.units_sold) } : {})
+  }));
+  save();
+}
+
 /** Movies that local showtimes (not connected yet) still point at cannot be deleted. */
 export function movieHasLocalShowtimes(movieId) {
   return data.showtime.some((s) => s.movie_id === Number(movieId));

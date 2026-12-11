@@ -16,6 +16,7 @@ class DatabaseSeeder extends Seeder
             UsersSeeder::class, // Module 1 - cinemas + demo accounts
             MoviesSeeder::class, // Module 2 - genres, movies, reviews
             VenuesSeeder::class, // Module 3 - seat categories, screens, seats
+            ShowtimesSeeder::class, // Module 4 - the daily timetable and its prices
         ]);
     }
 }

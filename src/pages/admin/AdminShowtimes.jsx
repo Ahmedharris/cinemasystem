@@ -1,9 +1,11 @@
-import { useState } from 'react';
-import { Plus, Pencil, Ban } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Plus, Pencil, Ban, WifiOff } from 'lucide-react';
 import { useDb, useDocumentTitle } from '../../hooks/useDb';
 import { useAuth } from '../../context/AuthContext';
 import { useUI } from '../../context/UIContext';
-import { q, crud, table, save, addShowtime, cancelShowtime, availability, parseDT, now, fmtD } from '../../lib/db';
+import { q, table, cancelShowtime, availability, parseDT, now, fmtD } from '../../lib/db';
+import { api } from '../../lib/api';
+import { loadShowtimes } from '../../lib/catalogue';
 import DataTable from '../../components/ui/DataTable';
 import { FormModal } from '../../components/ui/Form';
 import { PageHeader, StatusBadge, Tabs, ProgressBar, Badge, Callout } from '../../components/ui/Misc';
@@ -17,6 +19,8 @@ export default function AdminShowtimes() {
   useDocumentTitle('Showtimes · Admin');
   const { user, cinemaScope: scope } = useAuth();
   const { toast, confirm } = useUI();
+  const [offline, setOffline] = useState(false);
+  useEffect(() => { loadShowtimes().then((ok) => setOffline(!ok)); }, []);
   const [when, setWhen] = useState('upcoming');
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -50,12 +54,13 @@ export default function AdminShowtimes() {
     { name: 'base_price', label: 'Base price (Rs.)', type: 'number', required: true, min: 100, hint: 'Seat prices below follow the category multipliers; you can override them.' },
     ...priceFields.map((f) => ({ ...f, full: false }))
   ];
-  const create = (v) => {
+  const pricesOf = (v) => Object.fromEntries(cats.map((c) => [c.seat_category_id, Number(v[`price_${c.seat_category_id}`])]));
+  // Every change goes to the database through the API (overlaps are checked there), then the timetable is reloaded.
+  const create = async (v) => {
     const start = `${v.date} ${v.time}:00`;
-    if (parseDT(start) < now()) throw Object.assign(new Error('Start time must be in the future.'), { userMessage: 'Start time must be in the future.' });
-    const prices = {};
-    cats.forEach((c) => { prices[c.seat_category_id] = v[`price_${c.seat_category_id}`]; });
-    addShowtime({ movie_id: v.movie_id, screen_id: v.screen_id, start_time: start, audio_language: v.audio_language, subtitle_language: v.subtitle_language, base_price: v.base_price, prices }, user.user_id);
+    if (parseDT(start) < now()) throw Object.assign(new Error('Start time must be in the future.'), { userMessage: 'Start time must be in the future.', errors: { date: ['Start time must be in the future.'] } });
+    await api.post('/showtimes', { movie_id: v.movie_id, screen_id: v.screen_id, start_time: start, audio_language: v.audio_language, subtitle_language: v.subtitle_language || null, base_price: Number(v.base_price), prices: pricesOf(v) });
+    await loadShowtimes();
     toast.success('Showtime scheduled.');
   };
 
@@ -64,10 +69,9 @@ export default function AdminShowtimes() {
     { name: 'base_price', label: 'Base price (Rs.)', type: 'number', required: true, min: 100 },
     ...priceFields
   ];
-  const saveEdit = (v) => {
-    crud.update('showtime', editing.showtime_id, { show_status: v.show_status, base_price: v.base_price }, user.user_id);
-    cats.forEach((c) => { const row = table('showtime_price').find((p) => p.showtime_id === editing.showtime_id && p.seat_category_id === c.seat_category_id); if (row) row.price = v[`price_${c.seat_category_id}`]; });
-    save();
+  const saveEdit = async (v) => {
+    await api.put(`/showtimes/${editing.showtime_id}`, { show_status: v.show_status, base_price: Number(v.base_price), prices: pricesOf(v) });
+    await loadShowtimes();
     toast.success('Showtime updated.');
   };
   const startEdit = (s) => {
@@ -79,7 +83,12 @@ export default function AdminShowtimes() {
     const n = q.bookings().filter((b) => b.showtime_id === s.showtime_id && ['CONFIRMED', 'PENDING'].includes(b.booking_status)).length;
     const msg = n ? `${n} active ${n === 1 ? 'booking' : 'bookings'} will be cancelled and fully refunded.` : 'No bookings exist for this show yet.';
     if (!(await confirm({ title: `Cancel show #${s.showtime_id}?`, message: msg, confirmText: 'Cancel show', cancelText: 'Keep', danger: true }))) return;
-    try { const k = cancelShowtime(s.showtime_id, user.user_id); toast.success(k ? `Show cancelled and ${k} bookings refunded.` : 'Show cancelled.'); } catch (e) { toast.fail(e); }
+    try {
+      await api.post(`/showtimes/${s.showtime_id}/cancel`);
+      const k = cancelShowtime(s.showtime_id, user.user_id); // bookings are still local demo data: cancel + refund them there
+      await loadShowtimes();
+      toast.success(k ? `Show cancelled and ${k} bookings refunded.` : 'Show cancelled.');
+    } catch (e) { toast.fail(e); }
   };
 
   const columns = [
@@ -100,6 +109,7 @@ export default function AdminShowtimes() {
     <div>
       <PageHeader title="Showtimes" subtitle="Schedule shows, set seat-category prices and monitor occupancy. Overlapping shows on the same screen are blocked."
         actions={<button className="btn btn-primary" onClick={() => setAdding(true)}><Plus size={16} /> Schedule show</button>} />
+      {offline && <div className="mb-4 flex items-center gap-2 rounded-lg border border-bad/40 bg-bad/10 px-4 py-3 text-sm text-bad"><WifiOff size={16} /> Cannot reach the server, so you are seeing a saved copy and changes cannot be stored. Start the backend (<code>php artisan serve</code>) and reload.</div>}
       <Tabs className="mb-5" value={when} onChange={setWhen} tabs={[{ value: 'upcoming', label: 'Upcoming', count: counts.upcoming }, { value: 'today', label: 'Today', count: counts.today }, { value: 'past', label: 'Past', count: counts.past }, { value: 'all', label: 'All', count: counts.all }]} />
       <DataTable key={when} columns={columns} rows={rows} rowKey={(s) => s.showtime_id} pageSize={12} defaultSort={{ key: 'when', dir: sortDir }} exportName="showtimes"
         searchText={(s) => `${q.movie(s.movie_id).title} ${q.screen(s.screen_id).screen_name} ${s.showtime_id}`} searchPlaceholder="Search movie or screen…"

@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\MovieController;
+use App\Http\Controllers\ShowtimeController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VenueController;
 use Illuminate\Support\Facades\Route;
@@ -61,6 +62,17 @@ Route::middleware(['auth.token', 'role:ADMIN'])->group(function () {
     Route::delete('screens/{id}', [VenueController::class, 'destroyScreen'])->whereNumber('id');
     Route::put('screens/{id}/seats', [VenueController::class, 'saveSeatLayout'])->whereNumber('id');
     Route::put('seat-categories/{id}', [VenueController::class, 'updateSeatCategory'])->whereNumber('id');
+});
+
+/*
+| Module 4 - Showtimes and pricing
+*/
+Route::get('showtimes', [ShowtimeController::class, 'index']); // public
+
+Route::middleware(['auth.token', 'role:ADMIN,MANAGER'])->group(function () {
+    Route::post('showtimes', [ShowtimeController::class, 'store']);
+    Route::put('showtimes/{id}', [ShowtimeController::class, 'update'])->whereNumber('id');
+    Route::post('showtimes/{id}/cancel', [ShowtimeController::class, 'cancel'])->whereNumber('id');
 });
 
 // Administrators only

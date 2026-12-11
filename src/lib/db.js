@@ -410,6 +410,7 @@ function seedAudit() {
 
 /* ------------------------------------------------------------ load/reset */
 function ensureFutureShowtimes() {
+  if (data.meta && data.meta.showtimes_remote) return; // the server owns the timetable
   const n = now();
   for (let off = 0; off <= 6; off++) genDay(new Date(n.getFullYear(), n.getMonth(), n.getDate() + off));
 }
@@ -1053,6 +1054,25 @@ export function syncVenues({ cinemas, screens, seat_categories: categories, seat
 }
 export function screenHasLocalShowtimes(screenId) {
   return data.showtime.some((s) => s.screen_id === Number(screenId));
+}
+
+/* Module 4 - showtimes and prices (showtime, showtime_price) live in MySQL. */
+export function syncShowtimes({ showtimes, prices }) {
+  const oldShows = data.showtime, oldPrices = data.showtime_price;
+  data.showtime = showtimes.map((s) => ({ ...s, base_price: Number(s.base_price) }));
+  data.showtime_price = prices.map((p) => ({ showtime_id: p.showtime_id, seat_category_id: p.seat_category_id, price: Number(p.price) }));
+  // Bookings are still local demo data: keep the shows they point at (and their prices) so those pages never break.
+  const known = new Set(data.showtime.map((s) => s.showtime_id));
+  const booked = new Set(data.booking.map((b) => b.showtime_id));
+  oldShows.forEach((s) => {
+    if (!known.has(s.showtime_id) && booked.has(s.showtime_id)) {
+      data.showtime.push(s); known.add(s.showtime_id);
+      data.showtime_price.push(...oldPrices.filter((p) => p.showtime_id === s.showtime_id));
+    }
+  });
+  data.meta.showtimes_remote = true; // the timetable now comes from the server: stop generating local days
+  simCache.clear();
+  save();
 }
 
 /** Movies that local showtimes (not connected yet) still point at cannot be deleted. */

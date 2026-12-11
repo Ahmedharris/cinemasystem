@@ -24,7 +24,7 @@ import { clearToken } from './token';
    (see auth.startSession / syncUsers) so the screens that are not connected yet
    (bookings, reports, ...) can still show names. */
 
-const VERSION = 5;
+const VERSION = 6;
 const KEY = `qissa_db_v${VERSION}`;
 const SESSION_KEY = 'qissa_session';
 
@@ -47,20 +47,6 @@ export const parseDT = (s) => {
 };
 export const addMinutes = (d, m) => new Date(d.getTime() + m * 60000);
 export const now = () => new Date();
-const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-
-function rng(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-const ALNUM = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const randStr = (n, r = Math.random) => Array.from({ length: n }, () => ALNUM[Math.floor(r() * ALNUM.length)]).join('');
-const randDigits = (n, r = Math.random) => Array.from({ length: n }, () => Math.floor(r() * 10)).join('');
 
 export function appError(message) {
   const e = new Error(message);
@@ -81,7 +67,6 @@ let data = null;
 let version = 0;
 let seeding = false;
 const listeners = new Set();
-const simCache = new Map();
 
 export const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 export const getVersion = () => version;
@@ -105,14 +90,6 @@ function insertRaw(table, row) {
   return row;
 }
 export const table = (name) => data[name];
-
-function audit(userId, action, entity, entityId, oldV, newV) {
-  insertRaw('audit_log', {
-    user_id: userId ?? null, action, entity_name: entity, entity_id: entityId != null ? String(entityId) : null,
-    old_value: oldV ? JSON.stringify(oldV) : null, new_value: newV ? JSON.stringify(newV) : null,
-    ip_address: '127.0.0.1', created_at: fmtDT(now())
-  });
-}
 
 /* ------------------------------------------------------------ seed data */
 const SLOTS = ['11:30', '14:45', '18:00', '21:15'];
@@ -296,101 +273,9 @@ function buildSeed() {
   // showtimes: one week of history + one week ahead
   for (let off = -29; off <= 6; off++) genDay(new Date(n.getFullYear(), n.getMonth(), n.getDate() + off));
 
-  seedBookings();
   seedAudit();
   seeding = false;
   return db;
-}
-
-/* ---- seeded bookings (history for charts and admin screens) ---- */
-function seedBookings() {
-  const r = rng(20261124);
-  const n = now();
-  const shows = data.showtime.filter((s) => parseDT(s.start_time) > addMinutes(n, -29 * 24 * 60) && parseDT(s.start_time) < addMinutes(n, 3 * 24 * 60));
-  const customers = data.user_account.filter((u) => u.role === 'CUSTOMER' && u.account_status === 'ACTIVE');
-  const foodAvail = data.food_item.filter((f) => f.availability_status === 'AVAILABLE');
-  const promo = get('promotion', 1);
-  const webMethods = ['CARD', 'CARD', 'CARD', 'EASYPAISA', 'EASYPAISA', 'JAZZCASH'];
-  const usedRefs = new Set();
-
-  for (let i = 0; i < 420; i++) {
-    const show = shows[Math.floor(r() * shows.length)];
-    const start = parseDT(show.start_time);
-    const screen = get('screen', show.screen_id);
-    const seats = data.seat.filter((s) => s.screen_id === screen.screen_id);
-    const nSeats = 1 + Math.floor(r() * 4);
-    const rows = [...new Set(seats.map((s) => s.row_label))];
-    const row = rows[Math.floor(r() * rows.length)];
-    const rowSeats = seats.filter((s) => s.row_label === row).sort((a, b) => a.seat_number - b.seat_number);
-    const from = Math.floor(r() * (rowSeats.length - nSeats + 1));
-    const pick = rowSeats.slice(from, from + nSeats);
-    const taken = takenSeats(show.showtime_id);
-    if (pick.some((s) => taken.has(s.seat_id))) continue;
-
-    const roll = r();
-    const status = roll < 0.8 ? 'CONFIRMED' : roll < 0.9 ? 'CANCELLED' : 'EXPIRED';
-    const counter = screen.cinema_id === 1 && r() < 0.2 && start < n;
-    let bt = counter ? addMinutes(start, -(15 + Math.floor(r() * 75))) : addMinutes(n, -Math.floor(r() * 60 * 60));
-    if (bt > addMinutes(start, -30)) bt = addMinutes(start, -30 - Math.floor(r() * 600));
-    if (status !== 'CONFIRMED' && start < n && counter) continue;
-
-    const cust = counter ? null : customers[Math.floor(r() * customers.length)];
-    const ticketSub = pick.reduce((a, s) => a + seatPrice(show.showtime_id, s), 0);
-    let foodSub = 0;
-    const foodLines = [];
-    if (r() < 0.45) {
-      const k = 1 + Math.floor(r() * 3);
-      const items = [...foodAvail].sort(() => r() - 0.5).slice(0, k);
-      items.forEach((f) => { const q = 1 + Math.floor(r() * 2); foodLines.push({ f, q }); foodSub += f.current_price * q; });
-    }
-    let discount = 0, promoId = null;
-    if (!counter && r() < 0.18 && ticketSub + foodSub >= promo.min_order_amount) {
-      promoId = 1; discount = Math.min(Math.round(((ticketSub + foodSub) * 10) / 100), promo.max_discount);
-    }
-    const total = ticketSub + foodSub - discount;
-    let ref;
-    do { ref = 'CM' + randStr(8, r); } while (usedRefs.has(ref));
-    usedRefs.add(ref);
-
-    const booking = insertRaw('booking', {
-      booking_reference: ref, user_id: cust ? cust.user_id : null, guest_phone: counter ? `03${Math.floor(r() * 5)}${Math.floor(r() * 10)}-${randDigits(7, r)}` : null,
-      showtime_id: show.showtime_id, booking_channel: counter ? 'COUNTER' : 'WEB', sold_by_user_id: counter ? 8 : null,
-      promotion_id: promoId, ticket_subtotal: ticketSub, food_subtotal: foodSub, discount_amount: discount, total_amount: total,
-      booking_status: status, booking_time: fmtDT(bt), payment_deadline: counter ? null : fmtDT(addMinutes(bt, HOLD_MINUTES)),
-      cancelled_at: status === 'CANCELLED' ? fmtDT(addMinutes(bt, 45)) : null
-    });
-    const bsStatus = status === 'CONFIRMED' ? 'CONFIRMED' : status === 'CANCELLED' ? 'CANCELLED' : 'EXPIRED';
-    const bsRows = pick.map((s) => insertRaw('booking_seat', {
-      booking_id: booking.booking_id, showtime_id: show.showtime_id, screen_id: screen.screen_id, seat_id: s.seat_id,
-      seat_price: seatPrice(show.showtime_id, s), seat_status: bsStatus, hold_expires_at: null
-    }));
-
-    const method = counter ? (r() < 0.7 ? 'CASH' : 'CARD') : webMethods[Math.floor(r() * webMethods.length)];
-    const paidAt = addMinutes(bt, 2);
-    if (status === 'EXPIRED' || (status === 'CONFIRMED' && !counter && r() < 0.08)) {
-      insertRaw('payment', { booking_id: booking.booking_id, payment_type: 'PAYMENT', amount: total, payment_method: 'CARD', payment_status: 'FAILED', transaction_reference: 'TXN' + randDigits(9, r), processed_by_user_id: null, created_at: fmtDT(addMinutes(bt, 1)), paid_at: null });
-    }
-    if (status !== 'EXPIRED') {
-      insertRaw('payment', { booking_id: booking.booking_id, payment_type: 'PAYMENT', amount: total, payment_method: method, payment_status: 'SUCCESS', transaction_reference: (method === 'CASH' ? 'CSH' : 'TXN') + randDigits(9, r), processed_by_user_id: counter ? 8 : null, created_at: fmtDT(paidAt), paid_at: fmtDT(paidAt) });
-      bsRows.forEach((bs) => {
-        const used = status === 'CONFIRMED' && start < n && r() < 0.92;
-        insertRaw('ticket', {
-          booking_seat_id: bs.booking_seat_id, ticket_code: randStr(16, r), ticket_status: status === 'CANCELLED' ? 'CANCELLED' : used ? 'USED' : 'VALID',
-          issued_at: fmtDT(paidAt), checked_in_at: used ? fmtDT(addMinutes(start, -(5 + Math.floor(r() * 12)))) : null, checked_in_by_user_id: used ? 8 : null
-        });
-      });
-    }
-    if (status === 'CANCELLED') {
-      insertRaw('payment', { booking_id: booking.booking_id, payment_type: 'REFUND', amount: total, payment_method: method, payment_status: 'SUCCESS', transaction_reference: 'RF' + randDigits(9, r), processed_by_user_id: 7, created_at: booking.cancelled_at, paid_at: booking.cancelled_at });
-    }
-    if (foodLines.length && status !== 'EXPIRED') {
-      const fo = insertRaw('food_order', {
-        booking_id: booking.booking_id, order_time: fmtDT(paidAt),
-        order_status: status === 'CANCELLED' ? 'CANCELLED' : start < n ? 'COLLECTED' : (start - n < 60 * 60000 ? 'PREPARING' : 'PLACED'), total_amount: foodSub
-      });
-      foodLines.forEach(({ f, q }) => insertRaw('order_detail', { food_order_id: fo.food_order_id, food_item_id: f.food_item_id, quantity: q, unit_price: f.current_price, line_total: q * f.current_price }));
-    }
-  }
 }
 
 function seedAudit() {
@@ -434,7 +319,7 @@ export function init() {
 }
 export function resetDemoData() {
   try { if (typeof localStorage !== 'undefined') { localStorage.removeItem(KEY); localStorage.removeItem(SESSION_KEY); localStorage.removeItem('qissa_cart'); clearToken(); } } catch { /* ignore */ }
-  data = null; simCache.clear(); init();
+  data = null; init();
   version += 1; listeners.forEach((fn) => fn());
 }
 
@@ -444,36 +329,15 @@ export function priceMap(showId) {
   data.showtime_price.filter((p) => p.showtime_id === Number(showId)).forEach((p) => { m[p.seat_category_id] = p.price; });
   return m;
 }
-function seatPrice(showId, seat) {
-  const p = data.showtime_price.find((x) => x.showtime_id === showId && x.seat_category_id === seat.seat_category_id);
-  return p ? p.price : get('showtime', showId).base_price;
-}
-
 /* ------------------------------------------------------------ availability */
-function simTaken(show) {
-  const seats = data.seat.filter((s) => s.screen_id === show.screen_id && s.seat_status === 'ACTIVE');
-  const key = `${show.showtime_id}:${seats.length}`;
-  if (simCache.has(key)) return simCache.get(key);
-  const rand = rng(show.showtime_id * 7919 + 13);
-  const hour = parseDT(show.start_time).getHours();
-  let p = 0.1 + ((show.showtime_id * 37) % 22) / 100;
-  if (hour >= 18) p += 0.12;
-  if (show.showtime_id % 13 === 0) p = 0.96;
-  if (show.showtime_id % 39 === 0) p = 1;
-  const set = new Set();
-  seats.forEach((s) => { if (rand() < p) set.add(s.seat_id); });
-  simCache.set(key, set);
-  return set;
-}
 /** Seats that cannot be picked: confirmed/held reservations (+ demo filler so maps look lived-in). */
 export function takenSeats(showId, exceptBookingId = null) {
-  const show = get('showtime', showId);
-  // Once the bookings come from the server (module 6) the seat list is the server's, not demo filler.
-  const set = new Set(data.meta.bookings_remote ? (takenCache.get(Number(showId)) || []) : simTaken(show));
+  // the server's list of taken seats (loadTakenSeats), plus the seats of the bookings kept in the browser
+  const set = new Set(takenCache.get(Number(showId)) || []);
   for (const bs of data.booking_seat) {
     if (bs.showtime_id === Number(showId) && (bs.seat_status === 'HELD' || bs.seat_status === 'CONFIRMED') && bs.booking_id !== exceptBookingId) set.add(bs.seat_id);
   }
-  if (exceptBookingId && data.meta.bookings_remote) {
+  if (exceptBookingId) {
     // the customer's own held seats stay selectable in their own seat map
     data.booking_seat.forEach((bs) => { if (bs.booking_id === exceptBookingId) set.delete(bs.seat_id); });
   }
@@ -488,7 +352,7 @@ export function setTakenSeats(showId, seatIds) {
 export function availability(show) {
   const capacity = data.seat.filter((s) => s.screen_id === show.screen_id && s.seat_status === 'ACTIVE').length;
   // lists use the per-show count from the timetable; the seat page has the exact list
-  const taken = data.meta.bookings_remote && !takenCache.has(show.showtime_id) ? (show.taken_seats || 0) : takenSeats(show.showtime_id).size;
+  const taken = takenCache.has(show.showtime_id) ? takenSeats(show.showtime_id).size : (show.taken_seats || 0);
   const free = Math.max(0, capacity - taken);
   return { capacity, taken, free, pct: capacity ? Math.round((taken / capacity) * 100) : 0 };
 }
@@ -518,35 +382,7 @@ export function promoUsage(promotionId) {
   if (p && p.used_count != null) return p.used_count; // counted by the database (admin / manager list)
   return data.booking.filter((b) => b.promotion_id === promotionId && (b.booking_status === 'CONFIRMED' || b.booking_status === 'PENDING')).length;
 }
-export function validatePromo(code, bookingId) {
-  const p = data.promotion.find((x) => x.promo_code.toLowerCase() === String(code).trim().toLowerCase());
-  if (!p) return { ok: false, message: 'This promo code is not valid.' };
-  const st = promoStatus(p);
-  if (st === 'PAUSED') return { ok: false, message: 'This promo code is currently not active.' };
-  if (st === 'EXPIRED') return { ok: false, message: 'This promo code has expired.' };
-  if (st === 'SCHEDULED') return { ok: false, message: 'This promo code is not valid yet.' };
-  if (st === 'EXHAUSTED') return { ok: false, message: 'This promo code has reached its usage limit.' };
-  const b = get('booking', bookingId);
-  const amount = b.ticket_subtotal + b.food_subtotal;
-  if (amount < p.min_order_amount) return { ok: false, message: `Minimum order of ${CURRENCY} ${p.min_order_amount.toLocaleString()} required for ${p.promo_code}.` };
-  return { ok: true, promotion: p, discount: promoDiscount(p, amount), message: `${p.promo_code} applied.` };
-}
-
 /* ------------------------------------------------------------ bookings */
-function newRef() { let ref; do { ref = 'CM' + randStr(8); } while (data.booking.some((b) => b.booking_reference === ref)); return ref; }
-function newTicketCode() { let c; do { c = randStr(16); } while (data.ticket.some((t) => t.ticket_code === c)); return c; }
-
-function recalc(b) {
-  const seats = data.booking_seat.filter((s) => s.booking_id === b.booking_id && (s.seat_status === 'HELD' || s.seat_status === 'CONFIRMED'));
-  b.ticket_subtotal = seats.reduce((a, s) => a + s.seat_price, 0);
-  const orders = data.food_order.filter((o) => o.booking_id === b.booking_id && o.order_status !== 'CANCELLED');
-  b.food_subtotal = orders.reduce((a, o) => a + o.total_amount, 0);
-  const promo = b.promotion_id ? get('promotion', b.promotion_id) : null;
-  b.discount_amount = promo ? promoDiscount(promo, b.ticket_subtotal + b.food_subtotal) : 0;
-  b.total_amount = Math.max(0, b.ticket_subtotal + b.food_subtotal - b.discount_amount);
-  return b;
-}
-
 export function expireHolds() {
   const n = now();
   let changed = false;
@@ -560,147 +396,6 @@ export function expireHolds() {
   });
   if (changed && !seeding) save();
   return changed;
-}
-
-function validateSeatPick(show, seatIds, exceptBookingId) {
-  if (!seatIds.length) throw appError('Select at least one seat.');
-  if (seatIds.length > MAX_SEATS) throw appError(`You can book up to ${MAX_SEATS} seats at a time.`);
-  const taken = takenSeats(show.showtime_id, exceptBookingId);
-  seatIds.forEach((id) => {
-    const seat = get('seat', id);
-    if (!seat || seat.screen_id !== show.screen_id || seat.seat_status !== 'ACTIVE') throw appError('One of the selected seats is not available.');
-    if (taken.has(seat.seat_id)) throw appError(`Seat ${seat.row_label}${seat.seat_number} was just taken. Please choose another seat.`);
-  });
-}
-function addHeldSeats(booking, show, seatIds) {
-  const deadline = booking.payment_deadline;
-  seatIds.forEach((id) => {
-    const seat = get('seat', id);
-    insertRaw('booking_seat', {
-      booking_id: booking.booking_id, showtime_id: show.showtime_id, screen_id: show.screen_id, seat_id: seat.seat_id,
-      seat_price: seatPrice(show.showtime_id, seat), seat_status: 'HELD', hold_expires_at: deadline
-    });
-  });
-}
-
-/** Step 1 of a booking: hold the chosen seats for HOLD_MINUTES (status PENDING). */
-export function createHold({ showtime_id, seat_ids, user_id = null, guest_phone = null, channel = 'WEB', sold_by = null }) {
-  expireHolds();
-  const show = get('showtime', showtime_id);
-  if (!show) throw appError('Show not found.');
-  if (!isBookable(show, { staff: channel === 'COUNTER' })) throw appError('Booking for this show is closed.');
-  if (!user_id && !guest_phone) throw appError('A customer account or guest phone number is required.');
-  validateSeatPick(show, seat_ids, null);
-  const n = now();
-  const b = insertRaw('booking', {
-    booking_reference: newRef(), user_id, guest_phone, showtime_id: show.showtime_id, booking_channel: channel, sold_by_user_id: sold_by,
-    promotion_id: null, ticket_subtotal: 0, food_subtotal: 0, discount_amount: 0, total_amount: 0, booking_status: 'PENDING',
-    booking_time: fmtDT(n), payment_deadline: fmtDT(addMinutes(n, HOLD_MINUTES)), cancelled_at: null
-  });
-  addHeldSeats(b, show, seat_ids);
-  recalc(b);
-  save();
-  return b;
-}
-/** Customer went back and changed their seats: swap the held seats and restart the clock. */
-export function replaceHold(bookingId, seat_ids) {
-  expireHolds();
-  const b = get('booking', bookingId);
-  if (!b || b.booking_status !== 'PENDING') throw appError('Your seat hold has expired. Please select seats again.');
-  const show = get('showtime', b.showtime_id);
-  validateSeatPick(show, seat_ids, b.booking_id);
-  data.booking_seat.forEach((s) => { if (s.booking_id === b.booking_id && s.seat_status === 'HELD') { s.seat_status = 'CANCELLED'; s.hold_expires_at = null; } });
-  b.payment_deadline = fmtDT(addMinutes(now(), HOLD_MINUTES));
-  addHeldSeats(b, show, seat_ids);
-  recalc(b);
-  save();
-  return b;
-}
-export function releaseHold(bookingId) {
-  const b = get('booking', bookingId);
-  if (!b || b.booking_status !== 'PENDING') return;
-  b.booking_status = 'CANCELLED'; b.cancelled_at = fmtDT(now());
-  data.booking_seat.forEach((s) => { if (s.booking_id === b.booking_id && s.seat_status === 'HELD') { s.seat_status = 'CANCELLED'; s.hold_expires_at = null; } });
-  data.food_order.forEach((o) => { if (o.booking_id === b.booking_id) o.order_status = 'CANCELLED'; });
-  save();
-}
-/** Replace the food pre-order of a pending booking. map = { food_item_id: quantity } */
-export function setFood(bookingId, map) {
-  expireHolds();
-  const b = get('booking', bookingId);
-  if (!b || b.booking_status !== 'PENDING') throw appError('Your seat hold has expired. Please select seats again.');
-  let order = data.food_order.find((o) => o.booking_id === b.booking_id && o.order_status !== 'CANCELLED');
-  const entries = Object.entries(map).filter(([, q]) => q > 0);
-  if (!entries.length) {
-    if (order) {
-      data.order_detail = data.order_detail.filter((d) => d.food_order_id !== order.food_order_id);
-      data.food_order = data.food_order.filter((o) => o.food_order_id !== order.food_order_id);
-    }
-  } else {
-    if (!order) order = insertRaw('food_order', { booking_id: b.booking_id, order_time: fmtDT(now()), order_status: 'PLACED', total_amount: 0 });
-    data.order_detail = data.order_detail.filter((d) => d.food_order_id !== order.food_order_id);
-    let total = 0;
-    entries.forEach(([id, q]) => {
-      const item = get('food_item', id);
-      if (!item || item.availability_status !== 'AVAILABLE') throw appError(`${item ? item.item_name : 'An item'} is no longer available.`);
-      insertRaw('order_detail', { food_order_id: order.food_order_id, food_item_id: item.food_item_id, quantity: q, unit_price: item.current_price, line_total: q * item.current_price });
-      total += q * item.current_price;
-    });
-    order.total_amount = total;
-  }
-  recalc(b);
-  save();
-  return b;
-}
-export function applyPromo(bookingId, code) {
-  const res = validatePromo(code, bookingId);
-  if (!res.ok) throw appError(res.message);
-  const b = get('booking', bookingId);
-  b.promotion_id = res.promotion.promotion_id;
-  recalc(b);
-  save();
-  return res;
-}
-export function removePromo(bookingId) {
-  const b = get('booking', bookingId);
-  b.promotion_id = null;
-  recalc(b);
-  save();
-}
-
-function confirmBooking(b, actorId) {
-  b.booking_status = 'CONFIRMED';
-  b.payment_deadline = null;
-  const n = fmtDT(now());
-  data.booking_seat.forEach((s) => {
-    if (s.booking_id === b.booking_id && s.seat_status === 'HELD') {
-      s.seat_status = 'CONFIRMED'; s.hold_expires_at = null;
-      insertRaw('ticket', { booking_seat_id: s.booking_seat_id, ticket_code: newTicketCode(), ticket_status: 'VALID', issued_at: n, checked_in_at: null, checked_in_by_user_id: null });
-    }
-  });
-  data.food_order.forEach((o) => { if (o.booking_id === b.booking_id && o.order_status !== 'CANCELLED') o.order_status = 'PLACED'; });
-  audit(actorId ?? b.user_id, 'CONFIRM', 'booking', b.booking_id, { booking_status: 'PENDING' }, { booking_status: 'CONFIRMED', total_amount: b.total_amount });
-}
-/** Record a payment attempt. outcome is simulated (SUCCESS / FAILED) since no real gateway is attached. */
-export function pay(bookingId, { method, outcome = 'SUCCESS', processedBy = null }) {
-  expireHolds();
-  const b = get('booking', bookingId);
-  if (!b) throw appError('Booking not found.');
-  if (b.booking_status !== 'PENDING') throw appError(b.booking_status === 'EXPIRED' ? 'Your seat hold has expired. Please select your seats again.' : 'This booking can no longer be paid.');
-  recalc(b);
-  const ok = outcome === 'SUCCESS';
-  const n = fmtDT(now());
-  let payment = null;
-  if (b.total_amount > 0) {
-    payment = insertRaw('payment', {
-      booking_id: b.booking_id, payment_type: 'PAYMENT', amount: b.total_amount, payment_method: method, payment_status: ok ? 'SUCCESS' : 'FAILED',
-      transaction_reference: method === 'CASH' ? (ok ? 'CSH' + randDigits(9) : null) : 'TXN' + randDigits(9),
-      processed_by_user_id: processedBy, created_at: n, paid_at: ok ? n : null
-    });
-  }
-  if (ok) confirmBooking(b, processedBy);
-  save();
-  return { ok, payment, booking: b };
 }
 
 export function refundableTotal(b) {
@@ -719,44 +414,6 @@ export function canCancel(b, { staff = false } = {}) {
   if (staff && now() > parseDT(show.end_time)) return { ok: false, reason: 'The show has already finished.' };
   return { ok: true, refund: refundableTotal(b).net };
 }
-export function cancelBooking(bookingId, { byUserId = null, staff = false, reason = null } = {}) {
-  expireHolds();
-  const b = get('booking', bookingId);
-  if (!b) throw appError('Booking not found.');
-  const chk = canCancel(b, { staff });
-  if (!chk.ok) throw appError(chk.reason);
-  const was = b.booking_status;
-  const n = fmtDT(now());
-  let refund = null;
-  if (was === 'CONFIRMED') {
-    const { net } = refundableTotal(b);
-    const original = data.payment.find((p) => p.booking_id === b.booking_id && p.payment_type === 'PAYMENT' && p.payment_status === 'SUCCESS');
-    if (net > 0 && original) {
-      refund = insertRaw('payment', {
-        booking_id: b.booking_id, payment_type: 'REFUND', amount: net, payment_method: original.payment_method, payment_status: 'SUCCESS',
-        transaction_reference: 'RF' + randDigits(9), processed_by_user_id: staff ? byUserId : null, created_at: n, paid_at: n
-      });
-    }
-  }
-  b.booking_status = 'CANCELLED';
-  b.cancelled_at = n;
-  data.booking_seat.forEach((s) => { if (s.booking_id === b.booking_id && (s.seat_status === 'HELD' || s.seat_status === 'CONFIRMED')) { s.seat_status = 'CANCELLED'; s.hold_expires_at = null; } });
-  ticketsOf(b.booking_id).forEach((t) => { if (t.ticket_status === 'VALID') t.ticket_status = 'CANCELLED'; });
-  data.food_order.forEach((o) => { if (o.booking_id === b.booking_id && o.order_status !== 'COLLECTED') o.order_status = 'CANCELLED'; });
-  audit(byUserId ?? b.user_id, 'CANCEL', 'booking', b.booking_id, { booking_status: was }, { booking_status: 'CANCELLED', refund: refund ? refund.amount : 0, reason });
-  save();
-  return { booking: b, refund };
-}
-
-/** Box-office sale: hold + (optional) food + immediate payment in one step. */
-export function counterSale({ showtime_id, seat_ids, guest_phone, method, food = {}, staffId }) {
-  const b = createHold({ showtime_id, seat_ids, guest_phone, channel: 'COUNTER', sold_by: staffId });
-  try {
-    if (Object.keys(food).length) setFood(b.booking_id, food);
-    return pay(b.booking_id, { method, outcome: 'SUCCESS', processedBy: staffId }).booking;
-  } catch (e) { releaseHold(b.booking_id); throw e; }
-}
-
 /* ------------------------------------------------------------ tickets / check-in */
 export function ticketsOf(bookingId) {
   const ids = new Set(data.booking_seat.filter((s) => s.booking_id === bookingId).map((s) => s.booking_seat_id));
@@ -772,25 +429,6 @@ export function lookupTicket(codeOrRef) {
   const show = get('showtime', booking.showtime_id);
   return { ticket: t, bs, booking, seat: get('seat', bs.seat_id), show, movie: get('movie', show.movie_id), screen: get('screen', show.screen_id), cinema: get('cinema', get('screen', show.screen_id).cinema_id) };
 }
-export function checkIn(code, staffId) {
-  const info = lookupTicket(code);
-  if (!info) throw appError('Ticket not found. Check the code and try again.');
-  const { ticket, show } = info;
-  const seatLabel = `${info.seat.row_label}${info.seat.seat_number}`;
-  if (ticket.ticket_status === 'USED') throw appError(`Ticket for seat ${seatLabel} was already used at ${ticket.checked_in_at.slice(11, 16)}.`);
-  if (ticket.ticket_status === 'CANCELLED') throw appError(`Ticket for seat ${seatLabel} was cancelled and is not valid.`);
-  if (info.booking.booking_status !== 'CONFIRMED') throw appError('This booking is not confirmed.');
-  const n = now();
-  if (fmtD(parseDT(show.start_time)) !== fmtD(n)) throw appError(`This ticket is for ${fmtD(parseDT(show.start_time))}, not today.`);
-  if (parseDT(show.end_time) < n) throw appError('This show has already finished.');
-  ticket.ticket_status = 'USED';
-  ticket.checked_in_at = fmtDT(n);
-  ticket.checked_in_by_user_id = staffId;
-  audit(staffId, 'CHECK_IN', 'ticket', ticket.ticket_id, { ticket_status: 'VALID' }, { ticket_status: 'USED' });
-  save();
-  return lookupTicket(ticket.ticket_code);
-}
-
 /* ------------------------------------------------------------ reviews */
 export function canReview(userId, movieId) {
   if (!userId) return { ok: false, reason: 'Log in to write a review.' };
@@ -799,133 +437,6 @@ export function canReview(userId, movieId) {
   if (!hasBooking) return { ok: false, reason: 'Only customers with a confirmed booking for this movie can review it.' };
   return { ok: true };
 }
-export function addReview(userId, movieId, rating, text) {
-  const c = canReview(userId, movieId);
-  if (!c.ok) throw appError(c.reason);
-  insertRaw('movie_review', { movie_id: Number(movieId), user_id: userId, rating, review_text: text || null, created_at: fmtDT(now()) });
-  save();
-}
-
-/* ------------------------------------------------------------ showtimes (admin) */
-export function findOverlap(screenId, startStr, endStr, excludeId = null) {
-  const s = parseDT(startStr), e = parseDT(endStr);
-  return data.showtime.find((x) => x.screen_id === Number(screenId) && x.show_status !== 'CANCELLED' && x.showtime_id !== excludeId && s < parseDT(x.end_time) && e > parseDT(x.start_time));
-}
-export function addShowtime({ movie_id, screen_id, start_time, audio_language, subtitle_language, base_price, prices, status = 'ON_SALE' }, actor) {
-  const movie = get('movie', movie_id);
-  if (!movie) throw appError('Choose a movie.');
-  const start = parseDT(start_time);
-  const end = addMinutes(start, movie.duration_minutes + 15);
-  const clash = findOverlap(screen_id, start_time, fmtDT(end));
-  if (clash) throw appError(`Overlaps show #${clash.showtime_id} on this screen (${clash.start_time.slice(11, 16)} – ${clash.end_time.slice(11, 16)}).`);
-  const row = insertRaw('showtime', {
-    movie_id: Number(movie_id), screen_id: Number(screen_id), start_time: fmtDT(start), end_time: fmtDT(end), audio_language,
-    subtitle_language: subtitle_language || null, base_price: Number(base_price), show_status: status, created_by: actor ?? null
-  });
-  data.seat_category.forEach((c) => data.showtime_price.push({
-    showtime_id: row.showtime_id, seat_category_id: c.seat_category_id,
-    price: prices && prices[c.seat_category_id] != null ? Number(prices[c.seat_category_id]) : Math.round((Number(base_price) * c.price_multiplier) / 10) * 10
-  }));
-  audit(actor, 'CREATE', 'showtime', row.showtime_id, null, { movie_id: row.movie_id, screen_id: row.screen_id, start_time: row.start_time });
-  save();
-  return row;
-}
-export function cancelShowtime(showtimeId, actor) {
-  const show = get('showtime', showtimeId);
-  if (!show) throw appError('Show not found.');
-  let n = 0;
-  data.booking.filter((b) => b.showtime_id === show.showtime_id && (b.booking_status === 'CONFIRMED' || b.booking_status === 'PENDING')).forEach((b) => {
-    if (b.booking_status === 'CONFIRMED') {
-      const { net } = refundableTotal(b);
-      const orig = data.payment.find((p) => p.booking_id === b.booking_id && p.payment_type === 'PAYMENT' && p.payment_status === 'SUCCESS');
-      if (net > 0 && orig) insertRaw('payment', { booking_id: b.booking_id, payment_type: 'REFUND', amount: net, payment_method: orig.payment_method, payment_status: 'SUCCESS', transaction_reference: 'RF' + randDigits(9), processed_by_user_id: actor, created_at: fmtDT(now()), paid_at: fmtDT(now()) });
-    }
-    b.booking_status = 'CANCELLED'; b.cancelled_at = fmtDT(now());
-    data.booking_seat.forEach((s) => { if (s.booking_id === b.booking_id && ['HELD', 'CONFIRMED'].includes(s.seat_status)) s.seat_status = 'CANCELLED'; });
-    ticketsOf(b.booking_id).forEach((t) => { if (t.ticket_status === 'VALID') t.ticket_status = 'CANCELLED'; });
-    data.food_order.forEach((o) => { if (o.booking_id === b.booking_id) o.order_status = 'CANCELLED'; });
-    n += 1;
-  });
-  const old = show.show_status;
-  show.show_status = 'CANCELLED';
-  audit(actor, 'CANCEL', 'showtime', show.showtime_id, { show_status: old }, { show_status: 'CANCELLED', bookings_refunded: n });
-  save();
-  return n;
-}
-
-/* ------------------------------------------------------------ generic CRUD (admin) */
-const RESTRICT = {
-  movie: [['showtime', 'movie_id']], genre: [['movie_genre', 'genre_id']], cinema: [['screen', 'cinema_id'], ['user_account', 'cinema_id']],
-  screen: [['showtime', 'screen_id']], seat_category: [['seat', 'seat_category_id']], food_item: [['order_detail', 'food_item_id']],
-  promotion: [['booking', 'promotion_id']], showtime: [['booking', 'showtime_id']],
-  user_account: [['booking', 'user_id'], ['booking', 'sold_by_user_id'], ['showtime', 'created_by']]
-};
-const CASCADE = {
-  movie: [['movie_genre', 'movie_id'], ['movie_review', 'movie_id']], screen: [['seat', 'screen_id']],
-  showtime: [['showtime_price', 'showtime_id']], user_account: [['movie_review', 'user_id']]
-};
-const diff = (o, n) => { const a = {}, b = {}; Object.keys(n).forEach((k) => { if (JSON.stringify(o[k]) !== JSON.stringify(n[k])) { a[k] = o[k]; b[k] = n[k]; } }); return [a, b]; };
-export const crud = {
-  insert(tbl, row, actor) {
-    const r = insertRaw(tbl, row);
-    const { art, ...clean } = r;
-    audit(actor, 'CREATE', tbl, r[PK[tbl]], null, clean);
-    save();
-    return r;
-  },
-  update(tbl, id, patch, actor) {
-    const r = get(tbl, id);
-    if (!r) throw appError('Record not found.');
-    const [o, n] = diff(r, patch);
-    Object.assign(r, patch);
-    if (Object.keys(n).length) audit(actor, 'UPDATE', tbl, id, o, n);
-    save();
-    return r;
-  },
-  remove(tbl, id, actor) {
-    const r = get(tbl, id);
-    if (!r) throw appError('Record not found.');
-    for (const [t, col] of RESTRICT[tbl] || []) {
-      const cnt = data[t].filter((x) => x[col] === Number(id)).length;
-      if (cnt) throw appError(`Cannot delete: referenced by ${cnt} ${t.replace('_', ' ')} record(s). Archive or deactivate it instead.`);
-    }
-    for (const [t, col] of CASCADE[tbl] || []) data[t] = data[t].filter((x) => x[col] !== Number(id));
-    data[tbl] = data[tbl].filter((x) => x[PK[tbl]] !== Number(id));
-    audit(actor, 'DELETE', tbl, id, { ...r, art: undefined }, null);
-    save();
-  },
-  /** replace the genres of a movie (movie_genre rows) */
-  setMovieGenres(movieId, genreIds) {
-    data.movie_genre = data.movie_genre.filter((g) => g.movie_id !== Number(movieId));
-    genreIds.forEach((g) => data.movie_genre.push({ movie_id: Number(movieId), genre_id: Number(g) }));
-    save();
-  },
-  /** create a screen and generate its seats */
-  createScreen({ cinema_id, screen_name, screen_type, rows, cols }, actor) {
-    if (data.screen.some((s) => s.cinema_id === Number(cinema_id) && s.screen_name.toLowerCase() === screen_name.trim().toLowerCase())) throw appError('A screen with this name already exists in this cinema.');
-    const sc = insertRaw('screen', { cinema_id: Number(cinema_id), screen_name: screen_name.trim(), screen_type, screen_status: 'ACTIVE' });
-    generateSeats(sc.screen_id, Number(rows), Number(cols), screen_type).forEach((s) => insertRaw('seat', s));
-    audit(actor, 'CREATE', 'screen', sc.screen_id, null, { screen_name: sc.screen_name, seats: rows * cols });
-    save();
-    return sc;
-  },
-  saveSeatLayout(screenId, changes, actor) {
-    let n = 0;
-    Object.entries(changes).forEach(([seatId, patch]) => { const s = get('seat', seatId); if (s) { Object.assign(s, patch); n += 1; } });
-    simCache.clear();
-    audit(actor, 'UPDATE', 'seat', null, null, { screen_id: screenId, seats_changed: n });
-    save();
-  },
-  setFoodOrderStatus(orderId, status, actor) {
-    const o = get('food_order', orderId);
-    const old = o.order_status;
-    o.order_status = status;
-    audit(actor, 'UPDATE', 'food_order', orderId, { order_status: old }, { order_status: status });
-    save();
-  }
-};
-
-/* ------------------------------------------------------------ queries */
 const seatsOf = (screenId) => data.seat.filter((s) => s.screen_id === Number(screenId));
 export const q = {
   movies: () => data.movie,
@@ -1086,7 +597,6 @@ export function syncShowtimes({ showtimes, prices }) {
     }
   });
   data.meta.showtimes_remote = true; // the timetable now comes from the server: stop generating local days
-  simCache.clear();
   save();
 }
 

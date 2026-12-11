@@ -5,6 +5,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BookingController;
 use App\Http\Controllers\TicketController;
 use App\Http\Controllers\MovieController;
+use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PromotionController;
 use App\Http\Controllers\ShowtimeController;
 use App\Http\Controllers\UserController;
@@ -116,6 +117,13 @@ Route::middleware(['auth.token', 'role:ADMIN,MANAGER,BOX_OFFICE'])->group(functi
     Route::post('counter/sale', [BookingController::class, 'counterSale'])->middleware('throttle:60,1');
     Route::get('tickets/{code}', [TicketController::class, 'lookup']);
     Route::post('tickets/check-in', [TicketController::class, 'checkIn']);
+});
+
+/*
+| Module 7 - Payments and refunds ledger
+*/
+Route::middleware(['auth.token', 'role:ADMIN,MANAGER'])->group(function () {
+    Route::get('payments', [PaymentController::class, 'index']);
 });
 
 // Administrators only

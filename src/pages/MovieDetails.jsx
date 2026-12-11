@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Play, Clock, Calendar, Languages, ShieldCheck, Star, MapPin, Film, MessageSquare, Lock, User } from 'lucide-react';
 import { useDb, useDocumentTitle } from '../hooks/useDb';
-import { q, canReview, addReview } from '../lib/db';
+import { q, canReview } from '../lib/db';
+import { api } from '../lib/api';
+import { loadCatalogue } from '../lib/catalogue';
 import { useAuth } from '../context/AuthContext';
 import { useUI } from '../context/UIContext';
 import Poster, { Backdrop } from '../components/Poster';
@@ -20,10 +22,16 @@ function Reviews({ movie }) {
   const can = canReview(user ? user.user_id : null, movie.movie_id);
   const [rating, setRating] = useState(0);
   const [text, setText] = useState('');
-  const submit = (e) => {
+  const [sending, setSending] = useState(false);
+  const submit = async (e) => {
     e.preventDefault();
     if (!rating) { toast.info('Please choose a star rating.'); return; }
-    try { addReview(user.user_id, movie.movie_id, rating, text.trim()); setRating(0); setText(''); toast.success('Thanks for your review!'); } catch (err) { toast.fail(err); }
+    setSending(true);
+    try {
+      await api.post(`/movies/${movie.movie_id}/reviews`, { rating, review_text: text.trim() || null });
+      await loadCatalogue();
+      setRating(0); setText(''); toast.success('Thanks for your review!');
+    } catch (err) { toast.fail(err); } finally { setSending(false); }
   };
   return (
     <div className="grid gap-8 lg:grid-cols-[18rem_1fr]">
@@ -49,7 +57,7 @@ function Reviews({ movie }) {
             <form onSubmit={submit} className="space-y-3">
               <Stars value={rating} size={26} onChange={setRating} />
               <textarea className="textarea" rows={3} placeholder="What did you think of the movie?" value={text} onChange={(e) => setText(e.target.value)} maxLength={500} />
-              <button className="btn btn-primary btn-sm">Post review</button>
+              <button className="btn btn-primary btn-sm" disabled={sending}>{sending ? 'Posting…' : 'Post review'}</button>
             </form>
           ) : (
             <p className="text-sm text-fg2 flex items-start gap-2"><Lock size={15} className="mt-0.5 shrink-0 text-fg3" /> {can.reason} {!user && <Link to="/login" className="text-gold font-semibold ml-1">Sign in</Link>}</p>

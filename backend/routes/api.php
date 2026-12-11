@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\MovieController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -25,6 +26,24 @@ Route::prefix('auth')->group(function () {
         Route::put('profile', [AuthController::class, 'updateProfile']);
         Route::put('password', [AuthController::class, 'changePassword']);
     });
+});
+
+/*
+| Module 2 - Movie catalogue
+*/
+Route::get('catalogue', [MovieController::class, 'catalogue']); // public
+
+Route::middleware(['auth.token', 'role:CUSTOMER'])->group(function () {
+    Route::post('movies/{id}/reviews', [MovieController::class, 'storeReview'])->whereNumber('id')->middleware('throttle:20,1');
+});
+
+Route::middleware(['auth.token', 'role:ADMIN,MANAGER'])->group(function () {
+    Route::post('movies', [MovieController::class, 'store']);
+    Route::put('movies/{id}', [MovieController::class, 'update'])->whereNumber('id');
+    Route::delete('movies/{id}', [MovieController::class, 'destroy'])->whereNumber('id');
+    Route::post('genres', [MovieController::class, 'storeGenre']);
+    Route::delete('genres/{id}', [MovieController::class, 'destroyGenre'])->whereNumber('id');
+    Route::delete('reviews/{id}', [MovieController::class, 'destroyReview'])->whereNumber('id');
 });
 
 // Administrators only

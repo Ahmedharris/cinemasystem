@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import { expireHolds } from './lib/db';
+import { loadCatalogue } from './lib/catalogue';
 import { CustomerLayout, ScrollToTop } from './components/Layouts';
 import AdminLayout from './components/AdminLayout';
 
@@ -39,6 +40,14 @@ export default function App() {
   useEffect(() => {
     const id = setInterval(() => expireHolds(), 5000);
     return () => clearInterval(id);
+  }, []);
+
+  // movie catalogue (module 2) comes from the database: load it now and whenever the tab is shown again
+  useEffect(() => {
+    loadCatalogue();
+    const onShow = () => { if (document.visibilityState === 'visible') loadCatalogue(); };
+    document.addEventListener('visibilitychange', onShow);
+    return () => document.removeEventListener('visibilitychange', onShow);
   }, []);
 
   return (

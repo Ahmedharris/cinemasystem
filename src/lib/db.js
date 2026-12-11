@@ -923,7 +923,7 @@ export const q = {
     rs.forEach((r) => { dist[r.rating - 1] += 1; });
     return { avg: rs.length ? rs.reduce((a, r) => a + r.rating, 0) / rs.length : 0, count: rs.length, dist };
   },
-  reviewsOf: (movieId) => data.movie_review.filter((r) => r.movie_id === Number(movieId)).sort((a, b) => b.created_at.localeCompare(a.created_at)).map((r) => ({ ...r, user: get('user_account', r.user_id) })),
+  reviewsOf: (movieId) => data.movie_review.filter((r) => r.movie_id === Number(movieId)).sort((a, b) => b.created_at.localeCompare(a.created_at)).map((r) => ({ ...r, user: r.reviewer_name ? { full_name: r.reviewer_name } : get('user_account', r.user_id) })),
   cinemas: () => data.cinema,
   cinema: (id) => get('cinema', id),
   screens: () => data.screen,
@@ -1007,6 +1007,36 @@ function upsertUser(u) {
 }
 /** Mirror a whole list of API users (admin Users page). */
 export function syncUsers(rows) { rows.forEach(upsertUser); save(); }
+
+/* Module 2 - movie catalogue (genre, movie, movie_genre, movie_review) lives in MySQL.
+   The public pages read it from the local copy below, which syncCatalogue() refreshes from the API. */
+const POSTER_ART = [
+  { motif: 'city', c1: '#7f1d1d', c2: '#1e1b4b' }, { motif: 'space', c1: '#1e3a8a', c2: '#0f172a' }, { motif: 'letters', c1: '#0f766e', c2: '#1e293b' },
+  { motif: 'arcade', c1: '#7e22ce', c2: '#be185d' }, { motif: 'blades', c1: '#374151', c2: '#92400e' }, { motif: 'heist', c1: '#be185d', c2: '#312e81' },
+  { motif: 'comedy', c1: '#b45309', c2: '#7c2d12' }, { motif: 'house', c1: '#18181b', c2: '#3f3f46' }, { motif: 'train', c1: '#9a3412', c2: '#0c4a6e' }
+];
+export function syncCatalogue({ genres, movies, movie_genres: links, reviews }) {
+  const oldArt = new Map(data.movie.map((m) => [m.movie_id, m.art]));
+  const oldMovies = data.movie;
+  data.genre = genres.map((g) => ({ genre_id: g.genre_id, genre_name: g.genre_name }));
+  data.movie = movies.map((m) => ({ ...m, art: oldArt.get(m.movie_id) || POSTER_ART[(m.movie_id - 1) % POSTER_ART.length] }));
+  // Showtimes are still local demo data: keep any movie they point at so those pages never break.
+  const known = new Set(data.movie.map((m) => m.movie_id));
+  oldMovies.forEach((m) => {
+    if (!known.has(m.movie_id) && data.showtime.some((s) => s.movie_id === m.movie_id)) { data.movie.push(m); known.add(m.movie_id); }
+  });
+  data.movie_genre = links.map((l) => ({ movie_id: l.movie_id, genre_id: l.genre_id }));
+  data.movie_review = reviews.map((r) => ({
+    review_id: r.review_id, movie_id: r.movie_id, user_id: r.user_id, rating: r.rating, review_text: r.review_text,
+    created_at: r.created_at, reviewer_name: r.reviewer_name
+  }));
+  save();
+}
+/** Movies that local showtimes (not connected yet) still point at cannot be deleted. */
+export function movieHasLocalShowtimes(movieId) {
+  return data.showtime.some((s) => s.movie_id === Number(movieId));
+}
+
 export function forgetUser(userId) {
   data.user_account = data.user_account.filter((x) => x.user_id !== Number(userId));
   save();

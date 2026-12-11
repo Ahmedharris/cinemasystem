@@ -8,7 +8,6 @@ import { loadPromotions } from '../../lib/catalogue';
 import DataTable from '../../components/ui/DataTable';
 import { FormModal } from '../../components/ui/Form';
 import { PageHeader, StatusBadge, StatCard } from '../../components/ui/Misc';
-import { promoReport } from '../../lib/analytics';
 import { Percent, Tag, Wallet } from 'lucide-react';
 import { money, dateMed, titleCase } from '../../lib/format';
 
@@ -20,7 +19,10 @@ export default function AdminPromotions() {
   useEffect(() => { loadPromotions().then((ok) => setOffline(!ok)); }, []);
   const [edit, setEdit] = useState(null);
   const rows = q.promotions();
-  const report = promoReport();
+  // redemptions and the discount given come from the report query (GET /api/reports/summary), reloaded after every change
+  const [report, setReport] = useState([]);
+  const [tick, setTick] = useState(0);
+  useEffect(() => { api.get('/reports/summary?days=0').then((r) => setReport(r.promotions)).catch(() => {}); }, [tick]);
   const used = report.reduce((a, r) => a + r.uses, 0);
   const given = report.reduce((a, r) => a + r.discount, 0);
 
@@ -46,20 +48,20 @@ export default function AdminPromotions() {
   const save = async (v) => {
     const row = body({ ...v, valid_from: `${v.valid_from} 00:00:00`, valid_to: `${v.valid_to} 23:59:59` });
     if (edit.promotion_id) { await api.put(`/promotions/${edit.promotion_id}`, row); toast.success('Promotion updated.'); } else { await api.post('/promotions', row); toast.success('Promotion created.'); }
-    await loadPromotions();
+    await loadPromotions(); setTick((n) => n + 1);
   };
   const open = (p) => setEdit(p ? { ...p, valid_from: p.valid_from.slice(0, 10), valid_to: p.valid_to.slice(0, 10), is_active: !!p.is_active } : { discount_type: 'PERCENT', is_active: true, min_order_amount: 0, valid_from: new Date().toISOString().slice(0, 10) });
   const toggle = async (p) => {
     try {
       await api.put(`/promotions/${p.promotion_id}`, body(p, { is_active: !p.is_active }));
-      await loadPromotions();
+      await loadPromotions(); setTick((n) => n + 1);
       toast.success(p.is_active ? `${p.promo_code} paused.` : `${p.promo_code} activated.`);
     } catch (e) { toast.fail(e); }
   };
   const del = async (p) => {
     if (!(await confirm({ title: `Delete ${p.promo_code}?`, message: 'Codes that were used in a booking cannot be deleted — pause them instead.', confirmText: 'Delete', danger: true }))) return;
     if (promoUsage(p.promotion_id) > 0) { toast.error('This code was used in a booking and cannot be deleted. Pause it instead.'); return; }
-    try { await api.del(`/promotions/${p.promotion_id}`); await loadPromotions(); toast.success('Promotion deleted.'); } catch (e) { toast.fail(e); }
+    try { await api.del(`/promotions/${p.promotion_id}`); await loadPromotions(); setTick((n) => n + 1); toast.success('Promotion deleted.'); } catch (e) { toast.fail(e); }
   };
 
   const columns = [

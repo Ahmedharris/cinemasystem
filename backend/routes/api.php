@@ -7,6 +7,7 @@ use App\Http\Controllers\TicketController;
 use App\Http\Controllers\MovieController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\FoodController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\PromotionController;
 use App\Http\Controllers\ShowtimeController;
 use App\Http\Controllers\UserController;
@@ -132,6 +133,12 @@ Route::middleware(['auth.token', 'role:ADMIN,MANAGER'])->group(function () {
     Route::delete('food/{id}', [FoodController::class, 'destroy'])->whereNumber('id');
     Route::put('food-orders/{id}/status', [FoodController::class, 'setOrderStatus'])->whereNumber('id');
 });
+
+/*
+| Module 9 - Dashboard and reports
+*/
+Route::get('reports/dashboard', [ReportController::class, 'dashboard'])->middleware(['auth.token', 'role:ADMIN,MANAGER,BOX_OFFICE']);
+Route::get('reports/summary', [ReportController::class, 'summary'])->middleware(['auth.token', 'role:ADMIN,MANAGER']);
 
 /*
 | Module 7 - Payments and refunds ledger

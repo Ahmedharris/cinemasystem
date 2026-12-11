@@ -514,6 +514,8 @@ export function promoStatus(p) {
   return 'ACTIVE';
 }
 export function promoUsage(promotionId) {
+  const p = data.promotion.find((x) => x.promotion_id === promotionId);
+  if (p && p.used_count != null) return p.used_count; // counted by the database (admin / manager list)
   return data.booking.filter((b) => b.promotion_id === promotionId && (b.booking_status === 'CONFIRMED' || b.booking_status === 'PENDING')).length;
 }
 export function validatePromo(code, bookingId) {
@@ -1097,7 +1099,7 @@ export function syncPromotions({ promotions }) {
     promotion_id: p.promotion_id, promo_code: p.promo_code, description: p.description, discount_type: p.discount_type,
     discount_value: Number(p.discount_value), max_discount: num(p.max_discount), min_order_amount: Number(p.min_order_amount),
     valid_from: p.valid_from, valid_to: p.valid_to, usage_limit_total: p.usage_limit_total == null ? null : Number(p.usage_limit_total),
-    is_active: Number(p.is_active)
+    is_active: Number(p.is_active), used_count: p.used_count == null ? undefined : Number(p.used_count) // used_count: staff list only
   }));
   // Bookings are still local demo data: keep the codes they used so those pages never break.
   const known = new Set(data.promotion.map((p) => p.promotion_id));

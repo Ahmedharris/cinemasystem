@@ -19,6 +19,7 @@ class DatabaseSeeder extends Seeder
             ShowtimesSeeder::class, // Module 4 - the daily timetable and its prices
             PromotionsSeeder::class, // Module 5 - promo codes
             FoodSeeder::class, // food menu (used by food pre-orders)
+            HistorySeeder::class, // Module 9 - a month of sample sales for the dashboard and reports (demo data, runs once)
         ]);
     }
 }

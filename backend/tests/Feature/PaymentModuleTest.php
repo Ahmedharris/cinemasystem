@@ -111,10 +111,12 @@ class PaymentModuleTest extends TestCase
         $this->assertSame(7, $this->ledger($admin, '?days=7')['days']);
         $this->assertSame(365, $this->ledger($admin, '?days=9999')['days']); // capped
         // a payment made a month ago is outside a 7 day window
+        // (the seeded sales history fills the list, so the totals are compared instead of looking for the row)
+        $week = $this->ledger($admin, '?days=7')['summary'];
+        $twoMonths = $this->ledger($admin, '?days=60')['summary'];
         DB::update("UPDATE payment SET created_at = ? WHERE payment_id = (SELECT m FROM (SELECT MAX(payment_id) AS m FROM payment) x)", [Carbon::now()->subDays(30)->format('Y-m-d H:i:s')]);
-        $old = DB::selectOne('SELECT MAX(payment_id) AS m FROM payment')->m;
-        $this->assertFalse(collect($this->ledger($admin, '?days=7')['payments'])->contains('payment_id', $old));
-        $this->assertTrue(collect($this->ledger($admin, '?days=60')['payments'])->contains('payment_id', $old));
+        $this->assertSame($week['count'] - 1, $this->ledger($admin, '?days=7')['summary']['count']);
+        $this->assertSame($twoMonths['count'], $this->ledger($admin, '?days=60')['summary']['count']);
     }
 
     public function test_a_manager_only_sees_their_own_cinema(): void

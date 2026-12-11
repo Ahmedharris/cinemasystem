@@ -47,6 +47,22 @@ class ShowtimeController extends Controller
             [$since]
         );
 
+        // how many seats are held or sold per show (the lists show "x seats left" without loading every seat)
+        $this->expireHolds();
+        $taken = [];
+        foreach (DB::select(
+            "SELECT bs.showtime_id, COUNT(*) AS n
+               FROM booking_seat bs JOIN showtime s ON s.showtime_id = bs.showtime_id
+              WHERE bs.seat_status IN ('HELD', 'CONFIRMED') AND s.start_time >= ?
+              GROUP BY bs.showtime_id",
+            [$since]
+        ) as $row) {
+            $taken[(int) $row->showtime_id] = (int) $row->n;
+        }
+        foreach ($showtimes as $show) {
+            $show->taken_seats = $taken[(int) $show->showtime_id] ?? 0;
+        }
+
         return response()->json(['showtimes' => $showtimes, 'prices' => $prices]);
     }
 

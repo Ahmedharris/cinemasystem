@@ -206,8 +206,15 @@ class MovieController extends Controller
             return response()->json(['message' => 'You have already reviewed this movie.'], 409);
         }
 
-        // NOTE: "only customers with a confirmed booking can review" is checked by the booking
-        // screens for now and moves here when the Booking module (booking table) is connected.
+        // Only customers who hold a confirmed booking for this movie may review it.
+        $watched = DB::selectOne(
+            "SELECT b.booking_id FROM booking b JOIN showtime s ON s.showtime_id = b.showtime_id
+              WHERE b.user_id = ? AND b.booking_status = 'CONFIRMED' AND s.movie_id = ? LIMIT 1",
+            [$me->user_id, $id]
+        );
+        if (! $watched) {
+            return response()->json(['message' => 'Only customers with a confirmed booking for this movie can review it.'], 403);
+        }
 
         $text = isset($data['review_text']) ? trim($data['review_text']) : '';
         DB::insert(

@@ -7,6 +7,7 @@ import { Logo } from './Navbar';
 import { Avatar, EmptyState } from './ui/Misc';
 import { q, resetDemoData } from '../lib/db';
 import { useDb } from '../hooks/useDb';
+import { loadBookings } from '../lib/bookings';
 import { titleCase } from '../lib/format';
 
 const A = 'ADMIN', M = 'MANAGER', B = 'BOX_OFFICE';
@@ -43,6 +44,8 @@ export default function AdminLayout() {
   const nav = useNavigate();
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [loc.pathname]);
+  // the bookings of the staff member's cinema come from the server: refresh them whenever another admin page is opened
+  useEffect(() => { if (isStaff) loadBookings(); }, [loc.pathname, isStaff]);
 
   if (!user) return <Navigate to="/login" state={{ from: loc.pathname }} replace />;
   if (!isStaff) return <div className="container-x py-24"><EmptyState icon={ShieldAlert} title="Staff area" text="Your account does not have access to the admin panel." action={<Link to="/" className="btn btn-primary">Back to site</Link>} /></div>;

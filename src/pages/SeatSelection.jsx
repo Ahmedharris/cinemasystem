@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Clock, MapPin, Calendar, Sparkles, Timer, ArrowRight, Info, Trash2, Film } from 'lucide-react';
 import { useDb, useDocumentTitle, useCountdown, fmtClock } from '../hooks/useDb';
-import { q, isBookable, createHold, replaceHold, releaseHold, takenSeats, MAX_SEATS, HOLD_MINUTES, parseDT } from '../lib/db';
+import { q, isBookable, takenSeats, MAX_SEATS, HOLD_MINUTES, parseDT } from '../lib/db';
+import { holdSeats, changeSeats, cancelBookingApi, loadTakenSeats } from '../lib/bookings';
+import { useTakenSeats } from '../hooks/useTakenSeats';
 import { pendingBooking, setCartId } from '../lib/cart';
 import { findBestSeats } from '../lib/seatpick';
 import { useAuth } from '../context/AuthContext';
@@ -28,6 +30,8 @@ export default function SeatSelection() {
     return mineHere ? q.bookingFull(mineHere).activeSeats.map((e) => e.seat.seat_id) : [];
   });
   const [count, setCount] = useState(2);
+  const [busy, setBusy] = useState(false);
+  useTakenSeats(Number(showId));
   const ms = useCountdown(mineHere ? parseDT(mineHere.payment_deadline).getTime() : null);
   useDocumentTitle('Select seats');
 
@@ -50,22 +54,26 @@ export default function SeatSelection() {
     toast.success(`Selected the best ${count} seats for you.`);
   };
 
-  const proceed = () => {
+  // the server checks every seat again and holds them for HOLD_MINUTES; a seat someone else just took is refused
+  const proceed = async () => {
     if (!user) { toast.info('Please sign in to continue your booking.'); nav('/login', { state: { from: loc.pathname, seats: selected } }); return; }
+    if (user.role !== 'CUSTOMER') { toast.info('Staff accounts sell tickets at the counter (Admin → Counter sale).'); return; }
+    setBusy(true);
     try {
       let b = pendingBooking(user.user_id);
-      if (b && b.showtime_id === show.showtime_id) b = replaceHold(b.booking_id, selected);
+      if (b && b.showtime_id === show.showtime_id) b = await changeSeats(b.booking_id, selected);
       else {
-        if (b) releaseHold(b.booking_id);
-        b = createHold({ showtime_id: show.showtime_id, seat_ids: selected, user_id: user.user_id });
+        if (b) await cancelBookingApi(b.booking_id).catch(() => {}); // an older hold for another show
+        b = await holdSeats(show.showtime_id, selected);
       }
       setCartId(b.booking_id);
       nav('/book/food');
     } catch (e) {
       toast.fail(e);
+      await loadTakenSeats(show.showtime_id);
       const t = takenSeats(show.showtime_id, mineHere ? mineHere.booking_id : null);
       setSelected((cur) => cur.filter((id) => !t.has(id)));
-    }
+    } finally { setBusy(false); }
   };
 
   return (
@@ -132,7 +140,7 @@ export default function SeatSelection() {
                 <span className="text-fg2">Tickets total</span>
                 <span className="text-xl font-display font-bold text-gold">{money(subtotal)}</span>
               </div>
-              <button className="btn btn-primary btn-lg btn-block mt-4" disabled={!sel.length} onClick={proceed}>Continue <ArrowRight size={18} /></button>
+              <button className="btn btn-primary btn-lg btn-block mt-4" disabled={!sel.length || busy} onClick={proceed}>Continue <ArrowRight size={18} /></button>
               <p className="text-[11px] text-fg3 mt-3 text-center">Seats are reserved for {HOLD_MINUTES} minutes after you continue.</p>
             </div>
           </aside>

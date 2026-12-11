@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { CreditCard, Smartphone, Lock, Tag, X, ShieldCheck, AlertTriangle, CheckCircle2, FlaskConical, ArrowLeft } from 'lucide-react';
-import { q, applyPromo, removePromo, pay, promoStatus, promoDiscount } from '../lib/db';
+import { q, promoStatus, promoDiscount } from '../lib/db';
+import { applyPromoCode, removePromoCode, payBooking, loadBooking } from '../lib/bookings';
 import { clearCart } from '../lib/cart';
 import { useHold } from '../hooks/useHold';
 import { useDocumentTitle } from '../hooks/useDb';
@@ -42,10 +43,16 @@ export default function Checkout() {
   const full = q.bookingFull(booking);
   const promos = q.promotions().filter((p) => promoStatus(p) === 'ACTIVE');
 
-  const apply = (c) => {
+  // the server checks the code (dates, limits, minimum order) and works out the discount
+  const apply = async (c) => {
     setPromoErr('');
-    try { const r = applyPromo(booking.booking_id, c || code); toast.success(`${r.promotion.promo_code} applied — you save ${money(r.discount)}.`); setCode(''); } catch (e) { setPromoErr(e.userMessage || e.message); }
+    try {
+      const r = await applyPromoCode(booking.booking_id, c || code);
+      toast.success(`${r.message} You save ${money(r.booking.discount_amount)}.`);
+      setCode('');
+    } catch (e) { setPromoErr(e.userMessage || e.message); }
   };
+  const dropPromo = async () => { try { await removePromoCode(booking.booking_id); } catch (e) { toast.fail(e); } };
 
   const validate = () => {
     const e = {};
@@ -62,17 +69,26 @@ export default function Checkout() {
     return !Object.keys(e).length;
   };
 
-  const submit = () => {
+  const submit = async () => {
     setDeclined('');
     if (!validate()) return;
     setBusy(true);
-    setTimeout(() => {
-      try {
-        const res = pay(booking.booking_id, { method, outcome });
-        if (res.ok) { finish(); clearCart(); nav(`/booking/${res.booking.booking_reference}?new=1`, { replace: true }); }
-        else { setBusy(false); setDeclined(method === 'CARD' ? 'Your bank declined the payment. Please check your card details or try another method. Your seats are still held.' : 'The wallet payment was not approved. Please try again. Your seats are still held.'); }
-      } catch (e) { setBusy(false); toast.fail(e); finish(); nav(`/book/seats/${booking.showtime_id}`, { replace: true }); }
-    }, 1600);
+    const wait = new Promise((r) => setTimeout(r, 1600)); // the "processing" moment of the demo gateway
+    try {
+      const res = await payBooking(booking.booking_id, method, outcome);
+      await wait;
+      if (res.ok) { finish(); clearCart(); nav(`/booking/${res.booking.booking_reference}?new=1`, { replace: true }); }
+      else { setBusy(false); setDeclined(method === 'CARD' ? 'Your bank declined the payment. Please check your card details or try another method. Your seats are still held.' : 'The wallet payment was not approved. Please try again. Your seats are still held.'); }
+    } catch (e) {
+      await wait;
+      setBusy(false); toast.fail(e);
+      if (e.status === 409 || e.status === 404) {
+        await loadBooking(booking.booking_id); // what does the server say now?
+        const now = q.booking(booking.booking_id);
+        if (!now || now.booking_status !== 'PENDING') { finish(); nav(`/book/seats/${booking.showtime_id}`, { replace: true }); } // the hold is gone
+        // otherwise only the promo code changed: the total on screen is updated, the customer can pay again
+      }
+    }
   };
 
   const applied = full.promo;
@@ -92,7 +108,7 @@ export default function Checkout() {
             {applied ? (
               <div className="flex items-center justify-between gap-3 rounded-xl border border-ok/35 bg-ok/10 px-4 py-3">
                 <div className="flex items-center gap-3 text-sm"><CheckCircle2 className="text-ok" size={20} /><div><b className="tracking-wider">{applied.promo_code}</b> applied<div className="text-xs text-fg2">{applied.description}</div></div></div>
-                <button className="btn btn-ghost btn-sm" onClick={() => removePromo(booking.booking_id)}><X size={14} /> Remove</button>
+                <button className="btn btn-ghost btn-sm" onClick={dropPromo}><X size={14} /> Remove</button>
               </div>
             ) : (
               <>

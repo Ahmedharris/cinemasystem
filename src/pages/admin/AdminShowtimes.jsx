@@ -3,8 +3,9 @@ import { Plus, Pencil, Ban, WifiOff } from 'lucide-react';
 import { useDb, useDocumentTitle } from '../../hooks/useDb';
 import { useAuth } from '../../context/AuthContext';
 import { useUI } from '../../context/UIContext';
-import { q, table, cancelShowtime, availability, parseDT, now, fmtD } from '../../lib/db';
+import { q, table, availability, parseDT, now, fmtD } from '../../lib/db';
 import { api } from '../../lib/api';
+import { loadBookings } from '../../lib/bookings';
 import { loadShowtimes } from '../../lib/catalogue';
 import DataTable from '../../components/ui/DataTable';
 import { FormModal } from '../../components/ui/Form';
@@ -17,7 +18,7 @@ const LANGS = ['English', 'Urdu', 'Punjabi', 'Hindi', 'Pashto', 'Sindhi', 'Arabi
 export default function AdminShowtimes() {
   useDb();
   useDocumentTitle('Showtimes · Admin');
-  const { user, cinemaScope: scope } = useAuth();
+  const { cinemaScope: scope } = useAuth();
   const { toast, confirm } = useUI();
   const [offline, setOffline] = useState(false);
   useEffect(() => { loadShowtimes().then((ok) => setOffline(!ok)); }, []);
@@ -84,10 +85,10 @@ export default function AdminShowtimes() {
     const msg = n ? `${n} active ${n === 1 ? 'booking' : 'bookings'} will be cancelled and fully refunded.` : 'No bookings exist for this show yet.';
     if (!(await confirm({ title: `Cancel show #${s.showtime_id}?`, message: msg, confirmText: 'Cancel show', cancelText: 'Keep', danger: true }))) return;
     try {
-      await api.post(`/showtimes/${s.showtime_id}/cancel`);
-      const k = cancelShowtime(s.showtime_id, user.user_id); // bookings are still local demo data: cancel + refund them there
-      await loadShowtimes();
-      toast.success(k ? `Show cancelled and ${k} bookings refunded.` : 'Show cancelled.');
+      const res = await api.post(`/showtimes/${s.showtime_id}/cancel`); // the server also refunds and cancels every booking of the show
+      const k = res.bookings_refunded || 0;
+      await Promise.all([loadShowtimes(), loadBookings()]);
+      toast.success(k ? `Show cancelled and ${k} ${k === 1 ? 'booking' : 'bookings'} refunded.` : 'Show cancelled.');
     } catch (e) { toast.fail(e); }
   };
 

@@ -1,8 +1,9 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { auth } from '../lib/db';
+import { auth, purgeBookings } from '../lib/db';
 import { api } from '../lib/api';
 import { getToken, setToken, clearToken } from '../lib/token';
 import { discardCart } from '../lib/cart';
+import { loadAccountData } from '../lib/catalogue';
 import { useDb } from '../hooks/useDb';
 import { Spinner } from '../components/ui/Misc';
 
@@ -18,15 +19,21 @@ export function AuthProvider({ children }) {
     if (!getToken()) return undefined;
     let alive = true;
     api.get('/auth/me')
-      .then(({ user }) => { if (alive) auth.startSession(user); })
-      .catch((err) => { if (err.status === 401) { clearToken(); auth.endSession(); } /* server offline: keep the local session */ })
+      .then(({ user }) => { if (alive) { auth.startSession(user); loadAccountData(); } })
+      .catch((err) => { if (err.status === 401) { clearToken(); auth.endSession(); purgeBookings(); } /* server offline: keep the local session */ })
       .finally(() => { if (alive) setReady(true); });
     return () => { alive = false; };
   }, []);
 
   const user = getToken() ? auth.current() : null;
 
-  const startFrom = ({ token, user: u }) => { setToken(token); return auth.startSession(u); };
+  // a new session: load the promo codes and bookings that belong to this user
+  const startFrom = ({ token, user: u }) => {
+    setToken(token);
+    const me = auth.startSession(u);
+    loadAccountData();
+    return me;
+  };
   const value = {
     user,
     isStaff: !!user && user.role !== 'CUSTOMER',
@@ -36,10 +43,11 @@ export function AuthProvider({ children }) {
     login: async (email, password) => startFrom(await api.post('/auth/login', { email, password })),
     register: async ({ full_name, email, phone, password }) => startFrom(await api.post('/auth/register', { full_name, email, phone: phone || null, password })),
     logout: () => {
-      discardCart();
+      discardCart(); // releases an unpaid seat hold on the server (needs the token, so it goes first)
       api.post('/auth/logout').catch(() => {});
       clearToken();
       auth.endSession();
+      purgeBookings(); // the next person on this browser must not see these bookings
     },
     updateProfile: async ({ full_name, phone }) => auth.mirror((await api.put('/auth/profile', { full_name, phone: phone || null })).user),
     changePassword: async (current_password, new_password) => startFrom(await api.put('/auth/password', { current_password, new_password }))

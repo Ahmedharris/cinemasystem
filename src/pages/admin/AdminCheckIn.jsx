@@ -1,15 +1,25 @@
-import { useState, useRef } from 'react';
-import { ScanLine, CheckCircle2, XCircle, Keyboard, Users } from 'lucide-react';
+import { useEffect, useState, useRef } from 'react';
+import { ScanLine, CheckCircle2, XCircle, Keyboard, Users, WifiOff } from 'lucide-react';
 import { useDb, useDocumentTitle } from '../../hooks/useDb';
 import { useAuth } from '../../context/AuthContext';
-import { table, checkIn, lookupTicket, appError, fmtD, now, parseDT } from '../../lib/db';
+import { table, lookupTicket, fmtD, now, parseDT } from '../../lib/db';
+import { checkInTicket, loadBookings } from '../../lib/bookings';
 import { PageHeader, StatusBadge, Badge } from '../../components/ui/Misc';
 import { dateShort, time12, time24 } from '../../lib/format';
 
 export default function AdminCheckIn() {
   useDb();
   useDocumentTitle('Check-in · Admin');
-  const { user, cinemaScope: scope } = useAuth();
+  const { cinemaScope: scope } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [offline, setOffline] = useState(false);
+  // today's tickets come from the server; refresh now and every 20 seconds (other doors scan too)
+  useEffect(() => {
+    const refresh = () => loadBookings().then((ok) => setOffline(!ok));
+    refresh();
+    const id = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 20000);
+    return () => clearInterval(id);
+  }, []);
   const [code, setCode] = useState('');
   const [result, setResult] = useState(null); // {ok, info?, message?}
   const inputRef = useRef(null);
@@ -21,18 +31,18 @@ export default function AdminCheckIn() {
   const recent = [...used].sort((a, b) => b.ticket.checked_in_at.localeCompare(a.ticket.checked_in_at)).slice(0, 8);
   const preview = code.replace(/\s/g, '').length >= 8 ? lookupTicket(code) : null;
 
-  const submit = (c) => {
+  // The server decides: right cinema, confirmed booking, show day, not used before (and it stops two scanners admitting one ticket twice).
+  const submit = async (c) => {
     const value = (c || code).trim();
-    if (!value) return;
+    if (!value || busy) return;
+    setBusy(true);
     try {
-      const pre = lookupTicket(value);
-      if (pre && scope && pre.cinema.cinema_id !== scope) throw appError(`This ticket is for ${pre.cinema.cinema_name}, not your cinema.`);
-      const info = checkIn(value, user.user_id);
-      setResult({ ok: true, info });
+      const res = await checkInTicket(value);
+      setResult({ ok: true, info: lookupTicket(res.ticket.ticket_code) });
       setCode('');
     } catch (e) {
       setResult({ ok: false, message: e.userMessage || e.message, info: lookupTicket(value) });
-    }
+    } finally { setBusy(false); }
     inputRef.current?.focus();
   };
   const byShow = [...new Set(todays.map((i) => i.show.showtime_id))].map((id) => {
@@ -43,6 +53,7 @@ export default function AdminCheckIn() {
   return (
     <div>
       <PageHeader title="Ticket check-in" subtitle="Scan the QR code or type the 16-character ticket code. Each ticket can be used once, on the day of the show." />
+      {offline && <div className="mb-4 flex items-center gap-2 rounded-lg border border-bad/40 bg-bad/10 px-4 py-3 text-sm text-bad"><WifiOff size={16} /> Cannot reach the server, so tickets cannot be checked in. Start the backend (<code>php artisan serve</code>) and reload.</div>}
       <div className="grid gap-6 lg:grid-cols-[1fr_24rem] items-start">
         <div className="space-y-6">
           <div className="card card-pad">
@@ -52,7 +63,7 @@ export default function AdminCheckIn() {
                 <label className="label flex items-center gap-2"><Keyboard size={14} /> Ticket code</label>
                 <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="flex gap-2">
                   <input ref={inputRef} autoFocus className="input font-mono tracking-[.2em] uppercase text-lg" placeholder="XXXX XXXX XXXX XXXX" value={code} onChange={(e) => { setCode(e.target.value); setResult(null); }} maxLength={19} />
-                  <button className="btn btn-primary btn-lg">Check in</button>
+                  <button className="btn btn-primary btn-lg" disabled={busy}>Check in</button>
                 </form>
                 <p className="field-hint">With a USB/camera scanner, simply focus this field and scan.</p>
                 {preview && !result && (

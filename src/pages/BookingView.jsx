@@ -3,7 +3,8 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import confetti from 'canvas-confetti';
 import { CheckCircle2, XCircle, Clock, Printer, CalendarPlus, Ban, Ticket, Popcorn, Receipt, Lock, Undo2, Star, Timer, ArrowRight } from 'lucide-react';
 import { useDb, useDocumentTitle } from '../hooks/useDb';
-import { q, canCancel, cancelBooking, canReview, parseDT, now } from '../lib/db';
+import { q, canCancel, canReview, parseDT, now } from '../lib/db';
+import { cancelBookingApi, loadBooking } from '../lib/bookings';
 import { useAuth } from '../context/AuthContext';
 import { useUI } from '../context/UIContext';
 import TicketCard from '../components/TicketCard';
@@ -27,6 +28,9 @@ export default function BookingView() {
   const b = q.bookingByRef(ref);
   useDocumentTitle(b ? `Booking ${b.booking_reference}` : 'Booking');
   const fired = useRef(false);
+  const bookingId = b ? b.booking_id : null;
+  const userId = user ? user.user_id : null;
+  useEffect(() => { if (bookingId && userId) loadBooking(bookingId); }, [bookingId, userId]); // always show the server's latest state
 
   const allowed = !!(b && user && (b.user_id === user.user_id || isStaff));
   useEffect(() => {
@@ -59,8 +63,8 @@ export default function BookingView() {
       : 'This will cancel the booking and release your seats.';
     if (!(await confirm({ title: 'Cancel this booking?', message: msg, confirmText: 'Yes, cancel booking', cancelText: 'Keep booking', danger: true }))) return;
     try {
-      const r = cancelBooking(b.booking_id, { byUserId: user.user_id, staff: staffOverride, reason: staffOverride ? 'Cancelled by staff' : 'Cancelled by customer' });
-      toast.success(r.refund ? `Booking cancelled. ${money(r.refund.amount)} refunded.` : 'Booking cancelled.');
+      const r = await cancelBookingApi(b.booking_id, staffOverride ? 'Cancelled by staff' : 'Cancelled by customer');
+      toast.success(r.refund > 0 ? `Booking cancelled. ${money(r.refund)} refunded.` : 'Booking cancelled.');
     } catch (e) { toast.fail(e); }
   };
   const addToCalendar = () => downloadICS({

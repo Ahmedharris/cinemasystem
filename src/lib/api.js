@@ -1,6 +1,6 @@
 /* Thin client for the Laravel REST API (backend/routes/api.php).
    Base URL: VITE_API_URL, default http://localhost:8000/api  (php artisan serve). */
-import { appError, auth } from './db';
+import { appError, auth, purgeBookings } from './db';
 import { getToken, clearToken } from './token';
 
 export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000/api').replace(/\/$/, '');
@@ -29,7 +29,7 @@ async function request(method, path, body) {
     e.status = res.status;
     e.errors = (json && json.errors) || {};
     // A signed-in user whose token is no longer accepted (expired, password changed, suspended) is signed out.
-    if (res.status === 401 && token) { clearToken(); auth.endSession(); }
+    if (res.status === 401 && token) { clearToken(); auth.endSession(); purgeBookings(); }
     throw e;
   }
   return json;

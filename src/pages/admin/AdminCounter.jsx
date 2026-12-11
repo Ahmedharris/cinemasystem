@@ -1,9 +1,11 @@
-import { useState } from 'react';
-import { Banknote, CreditCard, Minus, Plus, Printer, CheckCircle2, RotateCcw, Popcorn, Film } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Banknote, CreditCard, Minus, Plus, Printer, CheckCircle2, RotateCcw, Popcorn, Film, WifiOff } from 'lucide-react';
 import { useDb, useDocumentTitle } from '../../hooks/useDb';
 import { useAuth } from '../../context/AuthContext';
 import { useUI } from '../../context/UIContext';
-import { q, counterSale, availability, isBookable, takenSeats, priceMap, MAX_SEATS, now, fmtD } from '../../lib/db';
+import { q, availability, isBookable, takenSeats, priceMap, MAX_SEATS, now, fmtD } from '../../lib/db';
+import { sellAtCounter, loadBookings, loadTakenSeats } from '../../lib/bookings';
+import { useTakenSeats } from '../../hooks/useTakenSeats';
 import SeatMap, { SeatLegend } from '../../components/SeatMap';
 import Modal from '../../components/ui/Modal';
 import TicketCard from '../../components/TicketCard';
@@ -13,7 +15,7 @@ import { money, time12, SCREEN_TYPE_LABEL, nextDays, printModal } from '../../li
 export default function AdminCounter() {
   useDb();
   useDocumentTitle('Counter sale · Admin');
-  const { user, cinemaScope: scope } = useAuth();
+  const { cinemaScope: scope } = useAuth();
   const { toast } = useUI();
   const days = nextDays(2);
   const [cinema, setCinema] = useState(scope || 1);
@@ -25,6 +27,10 @@ export default function AdminCounter() {
   const [method, setMethod] = useState('CASH');
   const [tendered, setTendered] = useState('');
   const [done, setDone] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [offline, setOffline] = useState(false);
+  useEffect(() => { loadBookings().then((ok) => setOffline(!ok)); }, []);
+  useTakenSeats(showId);
 
   const shows = q.showtimes().filter((s) => s.start_time.startsWith(date) && q.screen(s.screen_id).cinema_id === Number(cinema) && isBookable(s, { staff: true })).sort((a, b) => a.start_time.localeCompare(b.start_time));
   const full = showId ? q.showFull(showId) : null;
@@ -45,22 +51,27 @@ export default function AdminCounter() {
   const adjust = (id, d) => setFood((f) => ({ ...f, [id]: Math.max(0, Math.min(10, (f[id] || 0) + d)) }));
   const reset = () => { setSel([]); setFood({}); setPhone(''); setTendered(''); setDone(null); };
 
-  const sell = () => {
+  // the server holds the seats, takes the payment and issues the tickets in one step (all or nothing)
+  const sell = async () => {
+    setBusy(true);
     try {
-      const b = counterSale({ showtime_id: showId, seat_ids: sel, guest_phone: phone.trim() || 'Walk-in', method, food, staffId: user.user_id });
+      const res = await sellAtCounter({ showtimeId: showId, seatIds: sel, phone: phone.trim() || 'Walk-in', method, food });
+      const b = q.booking(res.booking.booking_id);
       setDone({ booking: b, change });
       toast.success(`Sale complete — ${b.booking_reference}`);
     } catch (e) {
       toast.fail(e);
+      await loadTakenSeats(showId);
       const t = takenSeats(showId);
       setSel((cur) => cur.filter((id) => !t.has(id)));
-    }
+    } finally { setBusy(false); }
   };
   const doneFull = done ? q.bookingFull(done.booking) : null;
 
   return (
     <div>
       <PageHeader title="Counter sale" subtitle="Sell tickets and snacks at the box office. Payment is taken immediately and tickets are issued on the spot." />
+      {offline && <div className="mb-4 flex items-center gap-2 rounded-lg border border-bad/40 bg-bad/10 px-4 py-3 text-sm text-bad"><WifiOff size={16} /> Cannot reach the server, so sales cannot be made. Start the backend (<code>php artisan serve</code>) and reload.</div>}
       <div className="grid gap-6 xl:grid-cols-[1fr_24rem] items-start">
         <div className="space-y-6">
           <div className="card card-pad">
@@ -128,7 +139,7 @@ export default function AdminCounter() {
                 <div className="flex justify-between text-sm text-fg2"><span>Tickets</span><span>{money(ticketTotal)}</span></div>
                 {foodTotal > 0 && <div className="flex justify-between text-sm text-fg2 mt-1"><span>Snacks</span><span>{money(foodTotal)}</span></div>}
                 <div className="flex justify-between items-end mt-3"><span className="font-semibold">Total</span><span className="text-3xl font-display font-bold text-gold">{money(total)}</span></div>
-                <button className="btn btn-primary btn-lg btn-block mt-4" disabled={!sel.length || (method === 'CASH' && tendered !== '' && Number(tendered) < total)} onClick={sell}>Complete sale</button>
+                <button className="btn btn-primary btn-lg btn-block mt-4" disabled={busy || !sel.length || (method === 'CASH' && tendered !== '' && Number(tendered) < total)} onClick={sell}>{busy ? 'Processing…' : 'Complete sale'}</button>
               </div>
             </div>
           )}

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Minus, Plus, ArrowRight, ArrowLeft, Popcorn } from 'lucide-react';
-import { q, setFood } from '../lib/db';
+import { q } from '../lib/db';
+import { saveFood } from '../lib/bookings';
 import { useHold } from '../hooks/useHold';
 import { useDocumentTitle } from '../hooks/useDb';
 import { useUI } from '../context/UIContext';
@@ -17,6 +18,7 @@ export default function FoodSelection() {
   const { toast } = useUI();
   const { booking, ms, finish } = useHold();
   const [cat, setCat] = useState('ALL');
+  const [busy, setBusy] = useState(false);
   const [qty, setQty] = useState(() => {
     const m = {};
     if (booking) q.bookingFull(booking).foodOrders.filter((o) => o.order.order_status !== 'CANCELLED').forEach((o) => o.lines.forEach((l) => { m[l.item.food_item_id] = l.detail.quantity; }));
@@ -29,8 +31,9 @@ export default function FoodSelection() {
   const subtotal = lines.reduce((a, l) => a + l.total, 0);
   const change = (id, d) => setQty((cur) => ({ ...cur, [id]: Math.max(0, Math.min(10, (cur[id] || 0) + d)) }));
 
-  const next = (skip) => {
-    try { setFood(booking.booking_id, skip ? {} : qty); finish(); nav('/book/checkout'); } catch (e) { toast.fail(e); }
+  const next = async (skip) => {
+    setBusy(true);
+    try { await saveFood(booking.booking_id, skip ? {} : qty); finish(); nav('/book/checkout'); } catch (e) { toast.fail(e); } finally { setBusy(false); }
   };
 
   return (
@@ -74,7 +77,7 @@ export default function FoodSelection() {
           </div>
         </div>
         <OrderSummary full={full} ms={ms} food={{ lines, subtotal }}>
-          <button className="btn btn-primary btn-lg btn-block mt-2" onClick={() => next(false)}>{subtotal ? 'Continue to payment' : 'Continue without food'} <ArrowRight size={18} /></button>
+          <button className="btn btn-primary btn-lg btn-block mt-2" disabled={busy} onClick={() => next(false)}>{subtotal ? 'Continue to payment' : 'Continue without food'} <ArrowRight size={18} /></button>
           <Link to={`/book/seats/${booking.showtime_id}`} className="btn btn-ghost btn-block"><ArrowLeft size={16} /> Change seats</Link>
           {!subtotal && <p className="text-[11px] text-fg3 text-center flex items-center justify-center gap-1.5"><Popcorn size={12} /> Snacks are also available at the counter.</p>}
         </OrderSummary>

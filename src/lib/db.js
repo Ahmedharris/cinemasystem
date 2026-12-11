@@ -468,15 +468,27 @@ function simTaken(show) {
 /** Seats that cannot be picked: confirmed/held reservations (+ demo filler so maps look lived-in). */
 export function takenSeats(showId, exceptBookingId = null) {
   const show = get('showtime', showId);
-  const set = new Set(simTaken(show));
+  // Once the bookings come from the server (module 6) the seat list is the server's, not demo filler.
+  const set = new Set(data.meta.bookings_remote ? (takenCache.get(Number(showId)) || []) : simTaken(show));
   for (const bs of data.booking_seat) {
     if (bs.showtime_id === Number(showId) && (bs.seat_status === 'HELD' || bs.seat_status === 'CONFIRMED') && bs.booking_id !== exceptBookingId) set.add(bs.seat_id);
   }
+  if (exceptBookingId && data.meta.bookings_remote) {
+    // the customer's own held seats stay selectable in their own seat map
+    data.booking_seat.forEach((bs) => { if (bs.booking_id === exceptBookingId) set.delete(bs.seat_id); });
+  }
   return set;
+}
+/** Seat ids the server reported as taken for a show (not stored in the browser: it goes stale in seconds). */
+const takenCache = new Map();
+export function setTakenSeats(showId, seatIds) {
+  takenCache.set(Number(showId), seatIds.map(Number));
+  version += 1; listeners.forEach((fn) => fn());
 }
 export function availability(show) {
   const capacity = data.seat.filter((s) => s.screen_id === show.screen_id && s.seat_status === 'ACTIVE').length;
-  const taken = takenSeats(show.showtime_id).size;
+  // lists use the per-show count from the timetable; the seat page has the exact list
+  const taken = data.meta.bookings_remote && !takenCache.has(show.showtime_id) ? (show.taken_seats || 0) : takenSeats(show.showtime_id).size;
   const free = Math.max(0, capacity - taken);
   return { capacity, taken, free, pct: capacity ? Math.round((taken / capacity) * 100) : 0 };
 }
@@ -1058,6 +1070,7 @@ export function screenHasLocalShowtimes(screenId) {
 
 /* Module 4 - showtimes and prices (showtime, showtime_price) live in MySQL. */
 export function syncShowtimes({ showtimes, prices }) {
+  adoptRemoteBookings(); // the demo bookings must go before the demo shows they point at are dropped
   const oldShows = data.showtime, oldPrices = data.showtime_price;
   data.showtime = showtimes.map((s) => ({ ...s, base_price: Number(s.base_price) }));
   data.showtime_price = prices.map((p) => ({ showtime_id: p.showtime_id, seat_category_id: p.seat_category_id, price: Number(p.price) }));
@@ -1090,6 +1103,78 @@ export function syncPromotions({ promotions }) {
   const known = new Set(data.promotion.map((p) => p.promotion_id));
   const used = new Set(data.booking.map((b) => b.promotion_id).filter(Boolean));
   old.forEach((p) => { if (!known.has(p.promotion_id) && used.has(p.promotion_id)) data.promotion.push(p); });
+  save();
+}
+
+/* Module 6 - bookings (booking, booking_seat, ticket, payment, food_order, order_detail) live in MySQL.
+   The browser only keeps a copy of the bookings the signed-in user may see: a customer's own, or the list of
+   the staff member's cinema. The copy is emptied when the user signs out. */
+const BOOKING_TABLES = ['booking', 'booking_seat', 'ticket', 'payment', 'food_order', 'order_detail'];
+/** The first time the server is reachable the demo bookings stored in this browser are discarded for good. */
+function adoptRemoteBookings() {
+  if (data.meta.bookings_remote) return;
+  BOOKING_TABLES.forEach((t) => { data[t] = []; });
+  data.meta.bookings_remote = true;
+}
+export function purgeBookings() {
+  // nothing from the server is stored yet, or the copy is already empty
+  if (!data.meta.bookings_remote || (!data.booking.length && !data.booking_seat.length && !data.payment.length)) { takenCache.clear(); return; }
+  BOOKING_TABLES.forEach((t) => { data[t] = []; });
+  takenCache.clear();
+  save();
+}
+const money2 = (v) => (v == null ? v : Number(v));
+/** A user the server told us about only by name (customers of a booking, the cashier of a counter sale). */
+function stubUser(id, name, email, role) {
+  if (!id || !name || get('user_account', id)) return;
+  insertRaw('user_account', {
+    user_id: id, role, cinema_id: null, full_name: name, email: email || '', phone: null, account_status: 'ACTIVE',
+    created_at: fmtDT(now()), last_login_at: null, password_hash: '(stored on the server)'
+  });
+}
+/**
+ * Copy a bookings bundle from the API into the local tables.
+ *  replaceAll = true  -> the bundle is the complete list the user may see (login, refresh)
+ *  replaceAll = false -> a few bookings changed (hold, pay, cancel): only those are refreshed
+ */
+export function syncBookings(bundle, { replaceAll = false } = {}) {
+  adoptRemoteBookings();
+  if (replaceAll) BOOKING_TABLES.forEach((t) => { data[t] = []; });
+
+  // shows (and their prices) of bookings that are older than the public timetable
+  (bundle.showtimes || []).forEach((s) => {
+    if (!get('showtime', s.showtime_id)) data.showtime.push({ ...s, base_price: Number(s.base_price) });
+  });
+  (bundle.showtime_prices || []).forEach((p) => {
+    if (!data.showtime_price.some((x) => x.showtime_id === p.showtime_id && x.seat_category_id === p.seat_category_id)) {
+      data.showtime_price.push({ showtime_id: p.showtime_id, seat_category_id: p.seat_category_id, price: Number(p.price) });
+    }
+  });
+
+  const ids = new Set(bundle.bookings.map((b) => b.booking_id));
+  const orderIds = new Set(data.food_order.filter((o) => ids.has(o.booking_id)).map((o) => o.food_order_id));
+  const seatIds = new Set(data.booking_seat.filter((s) => ids.has(s.booking_id)).map((s) => s.booking_seat_id));
+  data.booking = data.booking.filter((b) => !ids.has(b.booking_id));
+  data.booking_seat = data.booking_seat.filter((s) => !ids.has(s.booking_id));
+  data.ticket = data.ticket.filter((t) => !seatIds.has(t.booking_seat_id));
+  data.payment = data.payment.filter((p) => !ids.has(p.booking_id));
+  data.food_order = data.food_order.filter((o) => !ids.has(o.booking_id));
+  data.order_detail = data.order_detail.filter((d) => !orderIds.has(d.food_order_id));
+
+  bundle.bookings.forEach((b) => {
+    stubUser(b.user_id, b.customer_name, b.customer_email, 'CUSTOMER');
+    stubUser(b.sold_by_user_id, b.seller_name, '', 'BOX_OFFICE');
+    const { customer_name, customer_email, seller_name, ...row } = b; // eslint-disable-line no-unused-vars
+    data.booking.push({
+      ...row, ticket_subtotal: money2(b.ticket_subtotal), food_subtotal: money2(b.food_subtotal),
+      discount_amount: money2(b.discount_amount), total_amount: money2(b.total_amount)
+    });
+  });
+  bundle.booking_seats.forEach((s) => data.booking_seat.push({ ...s, seat_price: money2(s.seat_price) }));
+  bundle.tickets.forEach((t) => data.ticket.push({ ...t }));
+  bundle.payments.forEach((p) => data.payment.push({ ...p, amount: money2(p.amount) }));
+  bundle.food_orders.forEach((o) => data.food_order.push({ ...o, total_amount: money2(o.total_amount) }));
+  bundle.order_details.forEach((d) => data.order_detail.push({ ...d, unit_price: money2(d.unit_price), line_total: money2(d.line_total) }));
   save();
 }
 

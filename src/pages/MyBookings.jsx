@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Ticket, MapPin, Calendar, Lock, Popcorn } from 'lucide-react';
 import { useDb, useDocumentTitle } from '../hooks/useDb';
 import { q, parseDT, now } from '../lib/db';
+import { loadBookings } from '../lib/bookings';
 import { useAuth } from '../context/AuthContext';
 import Poster from '../components/Poster';
 import { StatusBadge, Tabs, EmptyState, PageHeader } from '../components/ui/Misc';
@@ -13,6 +14,7 @@ export default function MyBookings() {
   useDocumentTitle('My bookings');
   const { user } = useAuth();
   const [tab, setTab] = useState('upcoming');
+  useEffect(() => { if (user) loadBookings(); }, [user ? user.user_id : null]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!user) return <div className="container-x py-20"><EmptyState icon={Lock} title="Sign in to see your bookings" action={<Link to="/login" state={{ from: '/my-bookings' }} className="btn btn-primary">Sign in</Link>} /></div>;
 
   const all = q.bookingsOfUser(user.user_id).map((b) => ({ b, show: q.showtime(b.showtime_id) })).sort((x, y) => y.b.booking_time.localeCompare(x.b.booking_time));

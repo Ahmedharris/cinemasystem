@@ -106,6 +106,12 @@ class BookingModuleTest extends TestCase
         )));
         $this->assertEquals($expected, (float) $booking['total_amount']);
 
+        // the booking comes with the show it belongs to, and the timetable counts the held seats
+        $this->assertSame($show->showtime_id, $res->json('showtimes.0.showtime_id'));
+        $this->assertNotEmpty($res->json('showtime_prices'));
+        $listed = collect($this->getJson('/api/showtimes')->assertOk()->json('showtimes'))->firstWhere('showtime_id', $show->showtime_id);
+        $this->assertSame(2, $listed['taken_seats']);
+
         $this->assertEqualsCanonicalizing($seats, $this->getJson("/api/showtimes/{$show->showtime_id}/taken-seats")->json('taken'));
         $this->hold($b, $show, [$seats[0]])->assertStatus(409);          // already held by someone else
         $this->hold($b, $show, $this->seats($show, 1, 5))->assertCreated(); // other seats are free

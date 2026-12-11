@@ -1,6 +1,7 @@
 /* The "cart" is simply the customer's PENDING booking (seats on hold).
-   Only its id is remembered here; everything else lives in the booking tables. */
-import { q, releaseHold, parseDT, now } from './db';
+   Only its id is remembered here; everything else lives in the booking tables (a copy of the server's). */
+import { q, parseDT, now } from './db';
+import { api } from './api';
 
 const KEY = 'qissa_cart';
 export const getCartId = () => { try { return Number(localStorage.getItem(KEY)) || null; } catch { return null; } };
@@ -15,9 +16,10 @@ export function pendingBooking(userId) {
   if (parseDT(b.payment_deadline) <= now()) return null; // expired (the sweeper will mark it)
   return b;
 }
+/** Give the held seats back (best effort: an unpaid hold also expires on its own after 10 minutes). */
 export function discardCart() {
   const id = getCartId();
-  if (id) releaseHold(id);
+  if (id) api.post(`/bookings/${id}/cancel`, { reason: 'Signed out' }).catch(() => {}); // not synced: the local copy is wiped on sign-out
   clearCart();
 }
 export const remainingMs = (b) => (b && b.payment_deadline ? Math.max(0, parseDT(b.payment_deadline) - now()) : 0);

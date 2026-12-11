@@ -1,17 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Ban, ExternalLink } from 'lucide-react';
+import { Ban, ExternalLink, WifiOff } from 'lucide-react';
 import { useDb, useDocumentTitle } from '../../hooks/useDb';
 import { useAuth } from '../../context/AuthContext';
 import { useUI } from '../../context/UIContext';
-import { q, canCancel, cancelBooking, parseDT, now, fmtD } from '../../lib/db';
+import { q, canCancel, parseDT, now, fmtD } from '../../lib/db';
+import { cancelBookingApi, loadBookings } from '../../lib/bookings';
 import DataTable from '../../components/ui/DataTable';
 import Modal from '../../components/ui/Modal';
 import { PageHeader, StatusBadge, Badge, InfoRow } from '../../components/ui/Misc';
 import { money, dateTimeShort, time24, titleCase, dateShort } from '../../lib/format';
 
 function Detail({ id, onClose }) {
-  const { user } = useAuth();
   const { toast, confirm } = useUI();
   const b = q.booking(id);
   const f = q.bookingFull(b);
@@ -19,7 +19,10 @@ function Detail({ id, onClose }) {
   const doCancel = async () => {
     const msg = chk.refund > 0 ? `All tickets will be cancelled and ${money(chk.refund)} refunded to the original payment method.` : 'The booking and seat holds will be cancelled.';
     if (!(await confirm({ title: `Cancel booking ${b.booking_reference}?`, message: msg, confirmText: 'Cancel & refund', cancelText: 'Keep', danger: true }))) return;
-    try { cancelBooking(b.booking_id, { byUserId: user.user_id, staff: true, reason: 'Cancelled by staff' }); toast.success('Booking cancelled.'); } catch (e) { toast.fail(e); }
+    try {
+      const r = await cancelBookingApi(b.booking_id, 'Cancelled by staff'); // the server refunds, frees the seats and cancels the tickets
+      toast.success(r.refund > 0 ? `Booking cancelled. ${money(r.refund)} refunded.` : 'Booking cancelled.');
+    } catch (e) { toast.fail(e); }
   };
   return (
     <Modal open onClose={onClose} size="lg" title={<span className="flex items-center gap-3">{b.booking_reference} <StatusBadge status={b.booking_status} /></span>}
@@ -67,6 +70,8 @@ export default function AdminBookings() {
   useDocumentTitle('Bookings · Admin');
   const { cinemaScope: scope } = useAuth();
   const [openId, setOpenId] = useState(null);
+  const [offline, setOffline] = useState(false);
+  useEffect(() => { loadBookings().then((ok) => setOffline(!ok)); }, []);
   const rows = [...q.bookings()].filter((b) => !scope || q.screen(q.showtime(b.showtime_id).screen_id).cinema_id === scope).sort((a, b) => b.booking_time.localeCompare(a.booking_time));
   const customer = (b) => (b.user_id ? q.user(b.user_id).full_name : `Guest ${b.guest_phone}`);
   const columns = [
@@ -83,6 +88,7 @@ export default function AdminBookings() {
   return (
     <div>
       <PageHeader title="Bookings" subtitle="Search, review and cancel bookings from the website and the box office." />
+      {offline && <div className="mb-4 flex items-center gap-2 rounded-lg border border-bad/40 bg-bad/10 px-4 py-3 text-sm text-bad"><WifiOff size={16} /> Cannot reach the server, so you are seeing a saved copy and bookings cannot be changed. Start the backend (<code>php artisan serve</code>) and reload.</div>}
       <DataTable columns={columns} rows={rows} rowKey={(b) => b.booking_id} onRowClick={(b) => setOpenId(b.booking_id)} pageSize={12} exportName="bookings"
         searchText={(b) => `${b.booking_reference} ${customer(b)} ${q.movie(q.showtime(b.showtime_id).movie_id).title}`} searchPlaceholder="Search reference, customer, movie…"
         filters={[

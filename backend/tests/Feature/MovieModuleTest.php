@@ -103,6 +103,19 @@ class MovieModuleTest extends TestCase
         $this->postJson('/api/auth/register', ['full_name' => 'Review Tester', 'email' => 'review.tester@example.com', 'password' => 'secret1'])->assertCreated();
         $customer = $this->token('review.tester@example.com', 'secret1');
 
+        // without a confirmed booking for the movie there is no review
+        $this->as($customer)->postJson('/api/movies/6/reviews', ['rating' => 4])->assertStatus(403);
+        $userId = (int) DB::selectOne('SELECT user_id FROM user_account WHERE email = ?', ['review.tester@example.com'])->user_id;
+        $show = DB::selectOne('SELECT showtime_id FROM showtime WHERE movie_id = 6 ORDER BY showtime_id LIMIT 1');
+        $this->assertNotNull($show, 'the seeded timetable has a show of movie 6');
+        DB::insert(
+            "INSERT INTO booking (booking_reference, user_id, showtime_id, booking_channel, booking_status, booking_time)
+             VALUES ('CMREVIEW1', ?, ?, 'WEB', 'PENDING', NOW())",
+            [$userId, $show->showtime_id]
+        );
+        $this->as($customer)->postJson('/api/movies/6/reviews', ['rating' => 4])->assertStatus(403); // pending is not enough
+        DB::update("UPDATE booking SET booking_status = 'CONFIRMED' WHERE booking_reference = 'CMREVIEW1'");
+
         $res = $this->as($customer)->postJson('/api/movies/6/reviews', ['rating' => 4, 'review_text' => '  Nice  '])->assertCreated();
         $this->assertSame('Review Tester', $res->json('review.reviewer_name'));
         $this->assertSame('Nice', $res->json('review.review_text'));

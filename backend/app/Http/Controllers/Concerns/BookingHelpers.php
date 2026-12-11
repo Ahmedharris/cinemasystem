@@ -238,7 +238,8 @@ trait BookingHelpers
      */
     protected function bundle(array $ids): array
     {
-        $empty = ['bookings' => [], 'booking_seats' => [], 'tickets' => [], 'payments' => [], 'food_orders' => [], 'order_details' => []];
+        $empty = ['bookings' => [], 'booking_seats' => [], 'tickets' => [], 'payments' => [], 'food_orders' => [], 'order_details' => [],
+            'showtimes' => [], 'showtime_prices' => []];
         $ids = array_values(array_unique(array_map('intval', $ids)));
         if (! $ids) {
             return $empty;
@@ -249,9 +250,24 @@ trait BookingHelpers
             'bookings' => DB::select(
                 "SELECT b.booking_id, b.booking_reference, b.user_id, b.guest_phone, b.showtime_id, b.booking_channel, b.sold_by_user_id,
                         b.promotion_id, b.ticket_subtotal, b.food_subtotal, b.discount_amount, b.total_amount, b.booking_status,
-                        b.booking_time, b.payment_deadline, b.cancelled_at, u.full_name AS customer_name, u.email AS customer_email
-                   FROM booking b LEFT JOIN user_account u ON u.user_id = b.user_id
+                        b.booking_time, b.payment_deadline, b.cancelled_at, u.full_name AS customer_name, u.email AS customer_email,
+                        sl.full_name AS seller_name
+                   FROM booking b
+                   LEFT JOIN user_account u ON u.user_id = b.user_id
+                   LEFT JOIN user_account sl ON sl.user_id = b.sold_by_user_id
                   WHERE b.booking_id IN ($in) ORDER BY b.booking_time DESC, b.booking_id DESC",
+                $ids
+            ),
+            // the shows these bookings belong to (old shows are no longer in the public timetable)
+            'showtimes' => DB::select(
+                "SELECT showtime_id, movie_id, screen_id, start_time, end_time, audio_language, subtitle_language,
+                        base_price, show_status, created_by
+                   FROM showtime WHERE showtime_id IN (SELECT showtime_id FROM booking WHERE booking_id IN ($in))",
+                $ids
+            ),
+            'showtime_prices' => DB::select(
+                "SELECT showtime_id, seat_category_id, price FROM showtime_price
+                  WHERE showtime_id IN (SELECT showtime_id FROM booking WHERE booking_id IN ($in))",
                 $ids
             ),
             'booking_seats' => DB::select(

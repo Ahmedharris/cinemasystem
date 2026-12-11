@@ -1,9 +1,10 @@
-import { useState } from 'react';
-import { Plus, Pencil, Trash2, Pause, Play } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Plus, Pencil, Trash2, Pause, Play, WifiOff } from 'lucide-react';
 import { useDb, useDocumentTitle } from '../../hooks/useDb';
-import { useAuth } from '../../context/AuthContext';
 import { useUI } from '../../context/UIContext';
-import { q, crud, promoStatus, promoUsage } from '../../lib/db';
+import { q, promoStatus, promoUsage } from '../../lib/db';
+import { api } from '../../lib/api';
+import { loadPromotions } from '../../lib/catalogue';
 import DataTable from '../../components/ui/DataTable';
 import { FormModal } from '../../components/ui/Form';
 import { PageHeader, StatusBadge, StatCard } from '../../components/ui/Misc';
@@ -14,8 +15,9 @@ import { money, dateMed, titleCase } from '../../lib/format';
 export default function AdminPromotions() {
   useDb();
   useDocumentTitle('Promotions · Admin');
-  const { user } = useAuth();
   const { toast, confirm } = useUI();
+  const [offline, setOffline] = useState(false);
+  useEffect(() => { loadPromotions().then((ok) => setOffline(!ok)); }, []);
   const [edit, setEdit] = useState(null);
   const rows = q.promotions();
   const report = promoReport();
@@ -34,15 +36,30 @@ export default function AdminPromotions() {
     { name: 'valid_to', label: 'Valid until', type: 'date', required: true, validate: (v, all) => (v < all.valid_from ? 'Must be after the start date.' : undefined) },
     { name: 'is_active', type: 'checkbox', checkLabel: 'Promotion is active', label: 'Active' }
   ];
-  const save = (v) => {
-    const row = { ...v, promo_code: v.promo_code.toUpperCase(), max_discount: v.discount_type === 'PERCENT' ? v.max_discount : null, valid_from: `${v.valid_from} 00:00:00`, valid_to: `${v.valid_to} 23:59:59`, is_active: v.is_active ? 1 : 0 };
-    if (edit.promotion_id) { crud.update('promotion', edit.promotion_id, row, user.user_id); toast.success('Promotion updated.'); } else { crud.insert('promotion', row, user.user_id); toast.success('Promotion created.'); }
+  // Every change goes to the database through the API, then the codes are reloaded from it.
+  const body = (p, over = {}) => ({
+    promo_code: p.promo_code.toUpperCase(), description: p.description, discount_type: p.discount_type, discount_value: Number(p.discount_value),
+    max_discount: p.discount_type === 'PERCENT' && p.max_discount != null && p.max_discount !== '' ? Number(p.max_discount) : null,
+    min_order_amount: Number(p.min_order_amount ?? 0), valid_from: p.valid_from, valid_to: p.valid_to,
+    usage_limit_total: p.usage_limit_total != null && p.usage_limit_total !== '' ? Number(p.usage_limit_total) : null, is_active: !!p.is_active, ...over
+  });
+  const save = async (v) => {
+    const row = body({ ...v, valid_from: `${v.valid_from} 00:00:00`, valid_to: `${v.valid_to} 23:59:59` });
+    if (edit.promotion_id) { await api.put(`/promotions/${edit.promotion_id}`, row); toast.success('Promotion updated.'); } else { await api.post('/promotions', row); toast.success('Promotion created.'); }
+    await loadPromotions();
   };
   const open = (p) => setEdit(p ? { ...p, valid_from: p.valid_from.slice(0, 10), valid_to: p.valid_to.slice(0, 10), is_active: !!p.is_active } : { discount_type: 'PERCENT', is_active: true, min_order_amount: 0, valid_from: new Date().toISOString().slice(0, 10) });
-  const toggle = (p) => { crud.update('promotion', p.promotion_id, { is_active: p.is_active ? 0 : 1 }, user.user_id); toast.success(p.is_active ? `${p.promo_code} paused.` : `${p.promo_code} activated.`); };
+  const toggle = async (p) => {
+    try {
+      await api.put(`/promotions/${p.promotion_id}`, body(p, { is_active: !p.is_active }));
+      await loadPromotions();
+      toast.success(p.is_active ? `${p.promo_code} paused.` : `${p.promo_code} activated.`);
+    } catch (e) { toast.fail(e); }
+  };
   const del = async (p) => {
     if (!(await confirm({ title: `Delete ${p.promo_code}?`, message: 'Codes that were used in a booking cannot be deleted — pause them instead.', confirmText: 'Delete', danger: true }))) return;
-    try { crud.remove('promotion', p.promotion_id, user.user_id); toast.success('Promotion deleted.'); } catch (e) { toast.fail(e); }
+    if (promoUsage(p.promotion_id) > 0) { toast.error('This code was used in a booking and cannot be deleted. Pause it instead.'); return; }
+    try { await api.del(`/promotions/${p.promotion_id}`); await loadPromotions(); toast.success('Promotion deleted.'); } catch (e) { toast.fail(e); }
   };
 
   const columns = [
@@ -57,6 +74,7 @@ export default function AdminPromotions() {
   return (
     <div>
       <PageHeader title="Promotions" subtitle="Create promo codes with value caps, minimum orders, validity dates and usage limits." actions={<button className="btn btn-primary" onClick={() => open(null)}><Plus size={16} /> New promotion</button>} />
+      {offline && <div className="mb-4 flex items-center gap-2 rounded-lg border border-bad/40 bg-bad/10 px-4 py-3 text-sm text-bad"><WifiOff size={16} /> Cannot reach the server, so you are seeing a saved copy and changes cannot be stored. Start the backend (<code>php artisan serve</code>) and reload.</div>}
       <div className="grid gap-4 sm:grid-cols-3 mb-6">
         <StatCard icon={Tag} label="Active codes" value={rows.filter((p) => promoStatus(p) === 'ACTIVE').length} hint={`${rows.length} in total`} />
         <StatCard icon={Percent} label="Redemptions" value={used} tone="info" hint="Confirmed bookings" />

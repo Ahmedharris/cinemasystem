@@ -1075,6 +1075,24 @@ export function syncShowtimes({ showtimes, prices }) {
   save();
 }
 
+
+/* Module 5 - promotions live in MySQL. Customers receive the codes usable right now, staff receive every code. */
+export function syncPromotions({ promotions }) {
+  const old = data.promotion;
+  const num = (v) => (v == null ? null : Number(v));
+  data.promotion = promotions.map((p) => ({
+    promotion_id: p.promotion_id, promo_code: p.promo_code, description: p.description, discount_type: p.discount_type,
+    discount_value: Number(p.discount_value), max_discount: num(p.max_discount), min_order_amount: Number(p.min_order_amount),
+    valid_from: p.valid_from, valid_to: p.valid_to, usage_limit_total: p.usage_limit_total == null ? null : Number(p.usage_limit_total),
+    is_active: Number(p.is_active)
+  }));
+  // Bookings are still local demo data: keep the codes they used so those pages never break.
+  const known = new Set(data.promotion.map((p) => p.promotion_id));
+  const used = new Set(data.booking.map((b) => b.promotion_id).filter(Boolean));
+  old.forEach((p) => { if (!known.has(p.promotion_id) && used.has(p.promotion_id)) data.promotion.push(p); });
+  save();
+}
+
 /** Movies that local showtimes (not connected yet) still point at cannot be deleted. */
 export function movieHasLocalShowtimes(movieId) {
   return data.showtime.some((s) => s.movie_id === Number(movieId));

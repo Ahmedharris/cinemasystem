@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\MovieController;
+use App\Http\Controllers\PromotionController;
 use App\Http\Controllers\ShowtimeController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VenueController;
@@ -73,6 +74,18 @@ Route::middleware(['auth.token', 'role:ADMIN,MANAGER'])->group(function () {
     Route::post('showtimes', [ShowtimeController::class, 'store']);
     Route::put('showtimes/{id}', [ShowtimeController::class, 'update'])->whereNumber('id');
     Route::post('showtimes/{id}/cancel', [ShowtimeController::class, 'cancel'])->whereNumber('id');
+});
+
+/*
+| Module 5 - Promotions
+*/
+Route::get('promotions', [PromotionController::class, 'index']); // public: codes usable right now
+
+Route::middleware(['auth.token', 'role:ADMIN,MANAGER'])->group(function () {
+    Route::get('promotions/all', [PromotionController::class, 'all']);
+    Route::post('promotions', [PromotionController::class, 'store']);
+    Route::put('promotions/{id}', [PromotionController::class, 'update'])->whereNumber('id');
+    Route::delete('promotions/{id}', [PromotionController::class, 'destroy'])->whereNumber('id');
 });
 
 // Administrators only

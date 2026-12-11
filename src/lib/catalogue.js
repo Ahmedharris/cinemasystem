@@ -1,7 +1,9 @@
 /* Loads the reference data from the Laravel API into the local copy that the pages read:
-   module 2 (genres, movies, reviews), module 3 (cinemas, screens, seats) and module 4 (showtimes, prices). */
+   module 2 (genres, movies, reviews), module 3 (cinemas, screens, seats), module 4 (showtimes, prices)
+   and module 5 (promotions). */
 import { api } from './api';
-import { syncCatalogue, syncVenues, syncShowtimes } from './db';
+import { getToken } from './token';
+import { auth, syncCatalogue, syncVenues, syncShowtimes, syncPromotions } from './db';
 
 /** Returns true when the data was refreshed; stays silent when the server is offline. */
 async function pull(path, sync) {
@@ -17,10 +19,15 @@ export const loadCatalogue = () => pull('/catalogue', syncCatalogue);   // movie
 export const loadVenues = () => pull('/venues', syncVenues);            // cinemas, screens, seats
 export const loadShowtimes = () => pull('/showtimes', syncShowtimes);   // shows and their prices
 
+/** Promo codes: staff see every code, everybody else only the codes that can be used now. */
+export function loadPromotions() {
+  const me = getToken() ? auth.current() : null;
+  const staff = !!me && (me.role === 'ADMIN' || me.role === 'MANAGER');
+  return pull(staff ? '/promotions/all' : '/promotions', syncPromotions);
+}
+
 /** Everything, in dependency order (shows need movies and screens). */
 export async function loadReferenceData() {
-  const a = await loadCatalogue();
-  const b = await loadVenues();
-  const c = await loadShowtimes();
-  return a && b && c;
+  const results = [await loadCatalogue(), await loadVenues(), await loadShowtimes(), await loadPromotions()];
+  return results.every(Boolean);
 }

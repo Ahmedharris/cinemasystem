@@ -118,7 +118,8 @@ class ShowtimeModuleTest extends TestCase
         $admin()->putJson("/api/showtimes/$id", ['show_status' => 'ON_SALE', 'base_price' => 950, 'prices' => [1 => 950]])->assertStatus(409);
         $admin()->postJson('/api/showtimes/999999/cancel')->assertStatus(404);
 
-        // a cancelled show frees the slot again
-        $admin()->postJson('/api/showtimes', $this->body())->assertCreated();
+        // a cancelled show frees the time for other shows, but the exact same start time is kept for history
+        $admin()->postJson('/api/showtimes', $this->body())->assertStatus(422)->assertJsonValidationErrors('start_time');
+        $admin()->postJson('/api/showtimes', $this->body(['start_time' => Carbon::parse($this->earlyStart())->addMinutes(10)->format('Y-m-d H:i:s')]))->assertCreated();
     }
 }

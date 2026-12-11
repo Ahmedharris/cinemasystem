@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BookingController;
+use App\Http\Controllers\TicketController;
 use App\Http\Controllers\MovieController;
 use App\Http\Controllers\PromotionController;
 use App\Http\Controllers\ShowtimeController;
@@ -86,6 +88,34 @@ Route::middleware(['auth.token', 'role:ADMIN,MANAGER'])->group(function () {
     Route::post('promotions', [PromotionController::class, 'store']);
     Route::put('promotions/{id}', [PromotionController::class, 'update'])->whereNumber('id');
     Route::delete('promotions/{id}', [PromotionController::class, 'destroy'])->whereNumber('id');
+});
+
+/*
+| Module 6 - Bookings, tickets and counter sales
+*/
+Route::get('showtimes/{id}/taken-seats', [BookingController::class, 'takenSeats'])->whereNumber('id'); // public: seat map
+
+Route::middleware(['auth.token', 'role:CUSTOMER'])->group(function () {
+    Route::get('bookings/mine', [BookingController::class, 'mine']);
+    Route::post('bookings', [BookingController::class, 'store'])->middleware('throttle:30,1');
+    Route::put('bookings/{id}/seats', [BookingController::class, 'replaceSeats'])->whereNumber('id');
+    Route::put('bookings/{id}/food', [BookingController::class, 'setFood'])->whereNumber('id');
+    Route::post('bookings/{id}/promo', [BookingController::class, 'applyPromo'])->whereNumber('id')->middleware('throttle:20,1');
+    Route::delete('bookings/{id}/promo', [BookingController::class, 'removePromo'])->whereNumber('id');
+    Route::post('bookings/{id}/pay', [BookingController::class, 'pay'])->whereNumber('id')->middleware('throttle:20,1');
+});
+
+// the owner (customer) or staff of the booking's cinema; the controller decides
+Route::middleware('auth.token')->group(function () {
+    Route::get('bookings/{id}', [BookingController::class, 'show'])->whereNumber('id');
+    Route::post('bookings/{id}/cancel', [BookingController::class, 'cancel'])->whereNumber('id');
+});
+
+Route::middleware(['auth.token', 'role:ADMIN,MANAGER,BOX_OFFICE'])->group(function () {
+    Route::get('bookings', [BookingController::class, 'index']);
+    Route::post('counter/sale', [BookingController::class, 'counterSale'])->middleware('throttle:60,1');
+    Route::get('tickets/{code}', [TicketController::class, 'lookup']);
+    Route::post('tickets/check-in', [TicketController::class, 'checkIn']);
 });
 
 // Administrators only

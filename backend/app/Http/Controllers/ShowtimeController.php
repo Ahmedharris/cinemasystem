@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\BookingHelpers;
 use App\Http\Controllers\Concerns\LogsAudit;
 use App\Support\ShowtimeScheduler;
 use Carbon\Carbon;
@@ -20,6 +21,7 @@ use Illuminate\Validation\Rule;
  */
 class ShowtimeController extends Controller
 {
+    use BookingHelpers; // cancelling a show cancels and refunds its bookings
     use LogsAudit;
 
     /* ------------------------------------------------------------- GET /api/showtimes */
@@ -93,6 +95,16 @@ class ShowtimeController extends Controller
         try {
             // Lock the screen so two people cannot schedule overlapping shows at the same moment.
             DB::selectOne('SELECT screen_id FROM screen WHERE screen_id = ? FOR UPDATE', [$screen->screen_id]);
+            // The table allows one row per screen and start time, even for a cancelled show (history is kept).
+            $sameStart = DB::selectOne(
+                'SELECT showtime_id FROM showtime WHERE screen_id = ? AND start_time = ?',
+                [$screen->screen_id, $start->format('Y-m-d H:i:s')]
+            );
+            if ($sameStart && ! $this->findOverlap((int) $screen->screen_id, $start, $end, 0)) {
+                DB::rollBack();
+
+                return $this->fieldError('start_time', sprintf('Show #%d (cancelled) already used this start time on this screen. Choose a different time.', $sameStart->showtime_id));
+            }
             if ($clash = $this->findOverlap((int) $screen->screen_id, $start, $end, 0)) {
                 DB::rollBack();
                 $msg = sprintf('Overlaps show #%d on this screen (%s – %s).', $clash->showtime_id, substr($clash->start_time, 11, 5), substr($clash->end_time, 11, 5));
@@ -195,16 +207,22 @@ class ShowtimeController extends Controller
             return response()->json(['message' => 'This show is already cancelled.'], 409);
         }
 
-        DB::update("UPDATE showtime SET show_status = 'CANCELLED' WHERE showtime_id = ?", [$id]);
+        // Every active booking on the show is cancelled and fully refunded, together with the status change.
+        $refunded = DB::transaction(function () use ($id, $me) {
+            DB::update("UPDATE showtime SET show_status = 'CANCELLED' WHERE showtime_id = ?", [$id]);
+            $bookings = DB::select(
+                "SELECT * FROM booking WHERE showtime_id = ? AND booking_status IN ('CONFIRMED', 'PENDING') FOR UPDATE",
+                [$id]
+            );
+            foreach ($bookings as $booking) {
+                $this->cancelRows($booking, (int) $me->user_id);
+            }
 
-        // Bookings on this show: refunds are added with the Booking and Payment modules.
-        $active = (int) DB::selectOne(
-            "SELECT COUNT(*) AS n FROM booking WHERE showtime_id = ? AND booking_status IN ('CONFIRMED', 'PENDING')",
-            [$id]
-        )->n;
-        $this->audit($request, $me->user_id, 'CANCEL', 'showtime', $id, ['show_status' => $show->show_status], ['show_status' => 'CANCELLED', 'active_bookings' => $active]);
+            return count($bookings);
+        });
+        $this->audit($request, $me->user_id, 'CANCEL', 'showtime', $id, ['show_status' => $show->show_status], ['show_status' => 'CANCELLED', 'bookings_refunded' => $refunded]);
 
-        return response()->json(['showtime_id' => $id, 'show_status' => 'CANCELLED', 'active_bookings' => $active]);
+        return response()->json(['showtime_id' => $id, 'show_status' => 'CANCELLED', 'bookings_refunded' => $refunded]);
     }
 
     /* ------------------------------------------------------------------------- helpers */

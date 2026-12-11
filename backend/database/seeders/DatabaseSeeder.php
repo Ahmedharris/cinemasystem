@@ -18,6 +18,7 @@ class DatabaseSeeder extends Seeder
             VenuesSeeder::class, // Module 3 - seat categories, screens, seats
             ShowtimesSeeder::class, // Module 4 - the daily timetable and its prices
             PromotionsSeeder::class, // Module 5 - promo codes
+            FoodSeeder::class, // food menu (used by food pre-orders)
         ]);
     }
 }

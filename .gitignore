@@ -1,3 +1,6 @@
 node_modules
 .DS_Store
 *.log
+
+# scratch MariaDB used for testing (not part of the project)
+.scratchdb/

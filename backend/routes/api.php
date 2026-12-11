@@ -4,6 +4,7 @@ use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\MovieController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\VenueController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -44,6 +45,22 @@ Route::middleware(['auth.token', 'role:ADMIN,MANAGER'])->group(function () {
     Route::post('genres', [MovieController::class, 'storeGenre']);
     Route::delete('genres/{id}', [MovieController::class, 'destroyGenre'])->whereNumber('id');
     Route::delete('reviews/{id}', [MovieController::class, 'destroyReview'])->whereNumber('id');
+});
+
+/*
+| Module 3 - Cinemas, screens and seats
+*/
+Route::get('venues', [VenueController::class, 'venues']); // public
+
+Route::middleware(['auth.token', 'role:ADMIN'])->group(function () {
+    Route::post('cinemas', [VenueController::class, 'storeCinema']);
+    Route::put('cinemas/{id}', [VenueController::class, 'updateCinema'])->whereNumber('id');
+    Route::delete('cinemas/{id}', [VenueController::class, 'destroyCinema'])->whereNumber('id');
+    Route::post('screens', [VenueController::class, 'storeScreen']);
+    Route::put('screens/{id}', [VenueController::class, 'updateScreen'])->whereNumber('id');
+    Route::delete('screens/{id}', [VenueController::class, 'destroyScreen'])->whereNumber('id');
+    Route::put('screens/{id}/seats', [VenueController::class, 'saveSeatLayout'])->whereNumber('id');
+    Route::put('seat-categories/{id}', [VenueController::class, 'updateSeatCategory'])->whereNumber('id');
 });
 
 // Administrators only

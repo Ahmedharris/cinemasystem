@@ -1032,6 +1032,29 @@ export function syncCatalogue({ genres, movies, movie_genres: links, reviews }) 
   }));
   save();
 }
+
+/* Module 3 - cinemas, screens and seats (cinema, screen, seat_category, seat) live in MySQL. */
+export function syncVenues({ cinemas, screens, seat_categories: categories, seats }) {
+  const oldScreens = data.screen, oldSeats = data.seat, oldCinemas = data.cinema;
+  data.cinema = cinemas.map((c) => ({ ...c }));
+  data.screen = screens.map((s) => ({ ...s }));
+  data.seat_category = categories.map((c) => ({ ...c, price_multiplier: Number(c.price_multiplier) }));
+  data.seat = seats.map((s) => ({ ...s }));
+  // Showtimes are still local demo data: keep any screen (and its seats) they point at so those pages never break.
+  const known = new Set(data.screen.map((s) => s.screen_id));
+  oldScreens.forEach((s) => {
+    if (!known.has(s.screen_id) && data.showtime.some((x) => x.screen_id === s.screen_id)) {
+      data.screen.push(s); known.add(s.screen_id);
+      data.seat.push(...oldSeats.filter((x) => x.screen_id === s.screen_id));
+      if (!data.cinema.some((c) => c.cinema_id === s.cinema_id)) data.cinema.push(...oldCinemas.filter((c) => c.cinema_id === s.cinema_id));
+    }
+  });
+  save();
+}
+export function screenHasLocalShowtimes(screenId) {
+  return data.showtime.some((s) => s.screen_id === Number(screenId));
+}
+
 /** Movies that local showtimes (not connected yet) still point at cannot be deleted. */
 export function movieHasLocalShowtimes(movieId) {
   return data.showtime.some((s) => s.movie_id === Number(movieId));

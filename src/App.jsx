@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import { expireHolds } from './lib/db';
-import { loadCatalogue } from './lib/catalogue';
+import { loadReferenceData } from './lib/catalogue';
 import { CustomerLayout, ScrollToTop } from './components/Layouts';
 import AdminLayout from './components/AdminLayout';
 
@@ -42,10 +42,10 @@ export default function App() {
     return () => clearInterval(id);
   }, []);
 
-  // movie catalogue (module 2) comes from the database: load it now and whenever the tab is shown again
+  // movies (module 2) and cinemas/screens/seats (module 3) come from the database: load them now and whenever the tab is shown again
   useEffect(() => {
-    loadCatalogue();
-    const onShow = () => { if (document.visibilityState === 'visible') loadCatalogue(); };
+    loadReferenceData();
+    const onShow = () => { if (document.visibilityState === 'visible') loadReferenceData(); };
     document.addEventListener('visibilitychange', onShow);
     return () => document.removeEventListener('visibilitychange', onShow);
   }, []);

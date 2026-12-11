@@ -1,9 +1,10 @@
-import { useState } from 'react';
-import { Plus, Pencil, Trash2, LayoutGrid, Armchair } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Plus, Pencil, Trash2, LayoutGrid, Armchair, WifiOff } from 'lucide-react';
 import { useDb, useDocumentTitle } from '../../hooks/useDb';
-import { useAuth } from '../../context/AuthContext';
 import { useUI } from '../../context/UIContext';
-import { q, crud } from '../../lib/db';
+import { q, screenHasLocalShowtimes } from '../../lib/db';
+import { api } from '../../lib/api';
+import { loadVenues } from '../../lib/catalogue';
 import DataTable from '../../components/ui/DataTable';
 import { FormModal } from '../../components/ui/Form';
 import Modal from '../../components/ui/Modal';
@@ -12,7 +13,6 @@ import { SCREEN_TYPE_LABEL, titleCase } from '../../lib/format';
 
 /* ---------- seat layout editor ---------- */
 function SeatEditor({ screen, onClose }) {
-  const { user } = useAuth();
   const { toast } = useUI();
   const seats = q.seatsOf(screen.screen_id);
   const [local, setLocal] = useState(() => Object.fromEntries(seats.map((s) => [s.seat_id, { seat_category_id: s.seat_category_id, seat_status: s.seat_status }])));
@@ -23,12 +23,20 @@ function SeatEditor({ screen, onClose }) {
   const paintRow = (label) => setLocal((l) => { const n = { ...l }; seats.filter((s) => s.row_label === label).forEach((s) => { n[s.seat_id] = { seat_category_id: tool.status === 'BROKEN' ? l[s.seat_id].seat_category_id : tool.cat, seat_status: tool.status }; }); return n; });
   const changes = Object.fromEntries(seats.filter((s) => local[s.seat_id].seat_category_id !== s.seat_category_id || local[s.seat_id].seat_status !== s.seat_status).map((s) => [s.seat_id, local[s.seat_id]]));
   const n = Object.keys(changes).length;
-  const save = () => { crud.saveSeatLayout(screen.screen_id, changes, user.user_id); toast.success(`Seat layout saved (${n} seats changed).`); onClose(); };
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    setSaving(true);
+    try {
+      await api.put(`/screens/${screen.screen_id}/seats`, { changes });
+      await loadVenues();
+      toast.success(`Seat layout saved (${n} seats changed).`); onClose();
+    } catch (err) { toast.fail(err); setSaving(false); }
+  };
   const maxCols = Math.max(...seats.map((s) => s.seat_number));
   const tools = [...cats.map((c) => ({ key: `c${c.seat_category_id}`, label: c.category_name, cat: c.seat_category_id, status: 'ACTIVE', cls: `seat seat-c${c.seat_category_id}` })), { key: 'broken', label: 'Out of service', cat: 0, status: 'BROKEN', cls: 'seat seat-broken' }];
   return (
     <Modal open onClose={onClose} size="xl" title={`Seat layout — ${screen.screen_name}`} subtitle="Choose a brush, then click seats (or a row letter) to repaint them. Changes affect future bookings only."
-      footer={<><span className="text-sm text-fg2 mr-auto">{n} unsaved {n === 1 ? 'change' : 'changes'}</span><button className="btn btn-ghost" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={!n} onClick={save}>Save layout</button></>}>
+      footer={<><span className="text-sm text-fg2 mr-auto">{n} unsaved {n === 1 ? 'change' : 'changes'}</span><button className="btn btn-ghost" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={!n || saving} onClick={save}>{saving ? 'Saving…' : 'Save layout'}</button></>}>
       <div className="flex flex-wrap items-center gap-2 mb-6">
         {tools.map((t) => { const on = tool.status === t.status && (t.status === 'BROKEN' || tool.cat === t.cat); return (
           <button key={t.key} className={`chip ${on ? 'chip-active' : ''}`} onClick={() => setTool({ cat: t.cat || tool.cat, status: t.status })}><span className={`${t.cls} !w-4 !h-4 pointer-events-none`} /> {t.label}</button>); })}
@@ -58,14 +66,16 @@ function SeatEditor({ screen, onClose }) {
 export default function AdminCinemas() {
   useDb();
   useDocumentTitle('Cinemas · Admin');
-  const { user } = useAuth();
   const { toast, confirm } = useUI();
+  const [offline, setOffline] = useState(false);
+  useEffect(() => { loadVenues().then((ok) => setOffline(!ok)); }, []);
   const [tab, setTab] = useState('cinemas');
   const [cinemaForm, setCinemaForm] = useState(null);
   const [screenForm, setScreenForm] = useState(null);
   const [layout, setLayout] = useState(null);
   const [mult, setMult] = useState({});
-  const run = (fn) => { try { fn(); } catch (e) { toast.fail(e); } };
+  // Every change goes to the database through the API, then the venues are reloaded from it.
+  const run = async (fn) => { try { await fn(); await loadVenues(); } catch (e) { toast.fail(e); } };
 
   const cinemaFields = [
     { name: 'cinema_name', label: 'Cinema name', required: true, full: true },
@@ -74,11 +84,13 @@ export default function AdminCinemas() {
     { name: 'address', label: 'Address', required: true, full: true },
     { name: 'cinema_status', label: 'Status', type: 'select', noBlank: true, options: [{ value: 'ACTIVE', label: 'Open' }, { value: 'CLOSED', label: 'Closed' }] }
   ];
-  const saveCinema = (v) => {
-    if (cinemaForm.cinema_id) { crud.update('cinema', cinemaForm.cinema_id, v, user.user_id); toast.success('Cinema updated.'); } else { crud.insert('cinema', v, user.user_id); toast.success('Cinema added.'); }
+  const saveCinema = async (v) => {
+    const body = { cinema_name: v.cinema_name, city: v.city, address: v.address, contact_number: v.contact_number, cinema_status: v.cinema_status || 'ACTIVE' };
+    if (cinemaForm.cinema_id) { await api.put(`/cinemas/${cinemaForm.cinema_id}`, body); toast.success('Cinema updated.'); } else { await api.post('/cinemas', body); toast.success('Cinema added.'); }
+    await loadVenues();
   };
   const delCinema = async (c) => {
-    if (await confirm({ title: `Delete ${c.cinema_name}?`, message: 'Cinemas with screens or staff cannot be deleted — close them instead.', confirmText: 'Delete', danger: true })) run(() => { crud.remove('cinema', c.cinema_id, user.user_id); toast.success('Cinema deleted.'); });
+    if (await confirm({ title: `Delete ${c.cinema_name}?`, message: 'Cinemas with screens or staff cannot be deleted — close them instead.', confirmText: 'Delete', danger: true })) run(async () => { await api.del(`/cinemas/${c.cinema_id}`); toast.success('Cinema deleted.'); });
   };
 
   const screenFields = (isNew) => [
@@ -90,11 +102,21 @@ export default function AdminCinemas() {
       { name: 'cols', label: 'Seats per row', type: 'number', required: true, min: 4, max: 24 }
     ] : [{ name: 'screen_status', label: 'Status', type: 'select', noBlank: true, options: ['ACTIVE', 'MAINTENANCE', 'CLOSED'].map((s) => ({ value: s, label: titleCase(s) })) }])
   ];
-  const saveScreen = (v) => {
-    if (screenForm.screen_id) { crud.update('screen', screenForm.screen_id, v, user.user_id); toast.success('Screen updated.'); } else { crud.createScreen(v, user.user_id); toast.success(`Screen created with ${v.rows * v.cols} seats.`); }
+  const saveScreen = async (v) => {
+    if (screenForm.screen_id) {
+      await api.put(`/screens/${screenForm.screen_id}`, { screen_name: v.screen_name, screen_type: v.screen_type, screen_status: v.screen_status || screenForm.screen_status });
+      toast.success('Screen updated.');
+    } else {
+      await api.post('/screens', { cinema_id: v.cinema_id, screen_name: v.screen_name, screen_type: v.screen_type, rows: Number(v.rows), cols: Number(v.cols) });
+      toast.success(`Screen created with ${v.rows * v.cols} seats.`);
+    }
+    await loadVenues();
   };
   const delScreen = async (s) => {
-    if (await confirm({ title: `Delete ${s.screen_name}?`, message: 'Its seats are deleted too. Screens that have showtimes cannot be deleted.', confirmText: 'Delete', danger: true })) run(() => { crud.remove('screen', s.screen_id, user.user_id); toast.success('Screen deleted.'); });
+    if (await confirm({ title: `Delete ${s.screen_name}?`, message: 'Its seats are deleted too. Screens that have showtimes cannot be deleted.', confirmText: 'Delete', danger: true })) {
+      if (screenHasLocalShowtimes(s.screen_id)) { toast.error('This screen has showtimes and cannot be deleted. Set it to Closed instead.'); return; }
+      run(async () => { await api.del(`/screens/${s.screen_id}`); toast.success('Screen deleted.'); });
+    }
   };
 
   const cinemaCols = [
@@ -121,6 +143,7 @@ export default function AdminCinemas() {
         actions={tab === 'cinemas' ? <button className="btn btn-primary" onClick={() => setCinemaForm({ cinema_status: 'ACTIVE' })}><Plus size={16} /> Add cinema</button> : tab === 'screens' ? <button className="btn btn-primary" onClick={() => setScreenForm({ screen_type: 'STANDARD', rows: 8, cols: 12 })}><Plus size={16} /> Add screen</button> : null} />
       <Tabs className="mb-5" value={tab} onChange={setTab} tabs={[{ value: 'cinemas', label: 'Cinemas', count: q.cinemas().length }, { value: 'screens', label: 'Screens', count: q.screens().length }, { value: 'categories', label: 'Seat categories' }]} />
 
+      {offline && <div className="mb-4 flex items-center gap-2 rounded-lg border border-bad/40 bg-bad/10 px-4 py-3 text-sm text-bad"><WifiOff size={16} /> Cannot reach the server, so you are seeing a saved copy and changes cannot be stored. Start the backend (<code>php artisan serve</code>) and reload.</div>}
       {tab === 'cinemas' && <DataTable columns={cinemaCols} rows={q.cinemas()} rowKey={(c) => c.cinema_id} searchText={(c) => `${c.cinema_name} ${c.city} ${c.address}`} exportName="cinemas" />}
       {tab === 'screens' && <DataTable columns={screenCols} rows={q.screens()} rowKey={(s) => s.screen_id} searchText={(s) => `${s.screen_name} ${q.cinema(s.cinema_id).cinema_name}`} filters={[{ key: 'cinema', label: 'All cinemas', options: q.cinemas().map((c) => ({ value: c.cinema_id, label: c.cinema_name })), test: (s, v) => s.cinema_id === Number(v) }]} />}
       {tab === 'categories' && (
@@ -133,7 +156,7 @@ export default function AdminCinemas() {
                 <div className="flex items-center justify-between mb-4"><div className="flex items-center gap-3"><span className={`seat seat-c${c.seat_category_id} pointer-events-none`}><Armchair size={13} /></span><h3 className="font-semibold">{c.category_name}</h3></div><span className="text-xs text-fg3">{count} seats</span></div>
                 <label className="label">Price multiplier</label>
                 <div className="flex gap-2"><input className="input" type="number" step="0.05" min="0.5" max="5" value={val} onChange={(e) => setMult({ ...mult, [c.seat_category_id]: e.target.value })} />
-                  <button className="btn btn-secondary" disabled={Number(val) === c.price_multiplier || !(Number(val) > 0)} onClick={() => { crud.update('seat_category', c.seat_category_id, { price_multiplier: Number(val) }, user.user_id); setMult({}); toast.success('Multiplier updated.'); }}>Save</button></div>
+                  <button className="btn btn-secondary" disabled={Number(val) === c.price_multiplier || !(Number(val) > 0)} onClick={() => run(async () => { await api.put(`/seat-categories/${c.seat_category_id}`, { price_multiplier: Number(val) }); setMult({}); toast.success('Multiplier updated.'); })}>Save</button></div>
                 <p className="field-hint">Used to suggest prices for new shows: base price × multiplier.</p>
               </div>
             );

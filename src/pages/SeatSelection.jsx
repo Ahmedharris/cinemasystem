@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { Clock, MapPin, Calendar, Sparkles, Timer, ArrowRight, Info, Trash2, Film } from 'lucide-react';
+import { Clock, MapPin, Calendar, Armchair, Timer, ArrowRight, Info, Trash2, Film } from 'lucide-react';
 import { useDb, useDocumentTitle, useCountdown, fmtClock } from '../hooks/useDb';
 import { q, isBookable, takenSeats, MAX_SEATS, HOLD_MINUTES, parseDT } from '../lib/db';
 import { holdSeats, changeSeats, cancelBookingApi, loadTakenSeats } from '../lib/bookings';
@@ -94,16 +94,16 @@ export default function SeatSelection() {
       {!open ? (
         <Callout tone="bad" icon={Info}>Booking for this show is closed. <Link to={`/movie/${movie.movie_id}`} className="underline font-semibold">Choose another showtime</Link>.</Callout>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[1fr_22rem] items-start">
-          <div className="card card-pad">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] items-start">
+          <div className="card card-pad min-w-0">
             <div className="flex flex-wrap items-center gap-3 mb-8 pb-5 border-b border-line">
               <div className="flex items-center gap-2 text-sm">
                 <span className="text-fg2">Seats together:</span>
-                <select className="select input-sm w-auto" value={count} onChange={(e) => setCount(Number(e.target.value))}>
+                <select aria-label="Seats together" className="select input-sm w-auto" value={count} onChange={(e) => setCount(Number(e.target.value))}>
                   {Array.from({ length: MAX_SEATS }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
                 </select>
               </div>
-              <button className="btn btn-secondary btn-sm" onClick={quick}><Sparkles size={15} className="text-gold" /> Best available</button>
+              <button className="btn btn-secondary btn-sm" onClick={quick}><Armchair size={15} /> Best available</button>
               {selected.length > 0 && <button className="btn btn-ghost btn-sm ml-auto" onClick={() => setSelected([])}><Trash2 size={14} /> Clear</button>}
             </div>
             <SeatMap showId={show.showtime_id} selected={selected} onToggle={toggle} exceptBookingId={mineHere ? mineHere.booking_id : null} />

@@ -19,8 +19,7 @@ export default function Offers() {
     const live = status === 'ACTIVE';
     return (
       <div className={`card overflow-hidden flex flex-col ${live ? '' : 'opacity-60'}`}>
-        <div className="p-6 relative" style={{ background: live ? 'linear-gradient(135deg, #3b2a08, #0e1320)' : undefined }}>
-          <Percent className="absolute right-3 bottom-1 text-white/5" size={96} />
+        <div className="p-6">
           <div className="flex items-start justify-between"><div className="text-3xl font-display font-bold text-gold">{p.discount_type === 'PERCENT' ? `${p.discount_value}% OFF` : `${money(p.discount_value)} OFF`}</div><StatusBadge status={status} /></div>
           <p className="text-sm text-fg2 mt-2">{p.description}</p>
         </div>

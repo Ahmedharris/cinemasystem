@@ -49,6 +49,16 @@ class ShowtimeScheduler
             return 0;
         }
         $screens = DB::select('SELECT screen_id, screen_type, screen_status FROM screen ORDER BY screen_id');
+
+        return self::scheduleScreens($date, $screens, $movies);
+    }
+
+    /** Fill just the supplied screens. Newly seeded halls can coexist with an existing timetable. */
+    public static function scheduleScreens(Carbon $date, array $screens, array $movies): int
+    {
+        if (! $movies) {
+            return 0;
+        }
         $categories = DB::select('SELECT seat_category_id, price_multiplier FROM seat_category ORDER BY seat_category_id');
 
         $dayNo = intdiv($date->timestamp, 86400);

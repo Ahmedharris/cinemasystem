@@ -52,7 +52,8 @@ export default function AdminLayout() {
 
   const current = flat.filter((i) => (i.end ? loc.pathname === i.to : loc.pathname.startsWith(i.to))).sort((a, b) => b.to.length - a.to.length)[0];
   const allowed = !current || current.roles.includes(user.role);
-  const scopeName = cinemaScope ? q.cinema(cinemaScope).cinema_name : 'All cinemas';
+  const scopeName = cinemaScope ? q.cinema(cinemaScope)?.cinema_name || 'My cinema' : 'All cinemas';
+  const group = NAV.find((g) => g.items.includes(current))?.group;
 
   const reset = async () => {
     if (await confirm({ title: 'Reset demo data?', message: 'Bookings, movies and the other sample data stored in this browser go back to the original. Users and the audit log live in the database and are not affected. You will be signed out.', confirmText: 'Reset', danger: true })) { resetDemoData(); toast.success('Demo data restored.'); }
@@ -61,48 +62,55 @@ export default function AdminLayout() {
 
   const sidebar = (
     <div className="h-full flex flex-col">
-      <div className="h-16 px-5 flex items-center border-b border-line shrink-0"><Logo showTagline={false} /></div>
-      <nav className="flex-1 overflow-y-auto p-3 space-y-5">
+      <div className="h-16 px-5 flex items-center gap-3 border-b border-line shrink-0">
+        <Logo />
+        <span className="border-l border-line2 pl-3 text-xs font-medium text-fg2">Operations</span>
+        <button className="lg:hidden ml-auto" onClick={() => setOpen(false)} aria-label="Close navigation"><X size={18} /></button>
+      </div>
+      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-4" aria-label="Staff">
         {NAV.map((g) => {
           const items = g.items.filter((i) => i.roles.includes(user.role));
           if (!items.length) return null;
           return (
             <div key={g.group}>
-              <div className="px-3 mb-1.5 text-[10px] font-bold uppercase tracking-[.14em] text-fg3">{g.group}</div>
-              <div className="space-y-0.5">{items.map((i) => <NavLink key={i.to} to={i.to} end={i.end} className={({ isActive }) => `admin-link ${isActive ? 'active' : ''}`}><i.icon size={18} /> {i.label}</NavLink>)}</div>
+              {g.group !== 'Overview' && <div className="px-3 mb-1 text-[11px] font-semibold text-fg3">{g.group}</div>}
+              <div className="space-y-0.5">{items.map((i) => <NavLink key={i.to} to={i.to} end={i.end} className={({ isActive }) => `admin-link ${isActive ? 'active' : ''}`}><i.icon size={17} strokeWidth={1.75} /> {i.label}</NavLink>)}</div>
             </div>
           );
         })}
       </nav>
       <div className="p-3 border-t border-line space-y-0.5 shrink-0">
         <Link to="/" className="admin-link"><ExternalLink size={17} /> View website</Link>
-        {isAdmin && <button className="admin-link w-full" onClick={reset}><RotateCcw size={17} /> Reset demo data</button>}
+        {isAdmin && <button className="admin-link w-full" onClick={reset}><RotateCcw size={17} /> Reset browser data</button>}
       </div>
     </div>
   );
 
   return (
-    <div className="min-h-screen lg:pl-64">
-      <aside className="hidden lg:block fixed inset-y-0 left-0 w-64 bg-panel border-r border-line z-30 no-print">{sidebar}</aside>
+    <div className="staff-portal min-h-screen lg:pl-60">
+      <aside className="hidden lg:block fixed inset-y-0 left-0 w-60 bg-panel border-r border-line z-30 no-print">{sidebar}</aside>
       {open && (
         <div className="lg:hidden fixed inset-0 z-50 no-print">
           <div className="absolute inset-0 bg-black/60" onClick={() => setOpen(false)} />
           <aside className="absolute inset-y-0 left-0 w-72 bg-panel border-r border-line fade-up">{sidebar}</aside>
         </div>
       )}
-      <header className="sticky top-0 z-20 h-16 glass border-b border-line px-4 sm:px-8 flex items-center gap-4 no-print">
+      <header className="sticky top-0 z-20 h-16 bg-panel border-b border-line px-4 sm:px-8 flex items-center gap-3 no-print">
         <button className="lg:hidden btn btn-ghost btn-icon" onClick={() => setOpen(!open)} aria-label="Menu">{open ? <X size={21} /> : <Menu size={21} />}</button>
-        <div className="font-semibold hidden sm:block">{current ? current.label : 'Admin'}</div>
+        <div className="hidden sm:flex gap-3 items-center text-sm">
+          <span className="text-fg3">{group}</span><span className="text-line2">/</span>
+          <span className="font-medium">{current?.label}</span>
+        </div>
         <div className="ml-auto flex items-center gap-3">
-          <span className="badge badge-info hidden sm:inline-flex"><MapPin size={11} /> {scopeName}</span>
-          <div className="flex items-center gap-2.5">
-            <div className="text-right hidden md:block leading-tight"><div className="text-sm font-semibold">{user.full_name}</div><div className="text-[11px] text-fg3">{titleCase(user.role)}</div></div>
+          <span className="flex gap-2 items-center text-xs text-fg2"><MapPin size={15} /> {scopeName}</span>
+          <div className="flex items-center gap-2.5 pl-4 sm:ml-2 border-l border-line">
             <Avatar name={user.full_name} size={34} />
+            <div className="hidden md:block leading-tight"><div className="text-sm font-semibold">{user.full_name}</div><div className="text-[11px] text-fg3">{titleCase(user.role)}</div></div>
           </div>
           <button className="btn btn-ghost btn-icon" onClick={doLogout} title="Sign out" aria-label="Sign out"><LogOut size={18} /></button>
         </div>
       </header>
-      <main className="p-4 sm:p-8 max-w-[96rem]">
+      <main className="p-4 sm:p-8 max-w-[96rem] mx-auto">
         {allowed ? <Outlet /> : <EmptyState icon={ShieldAlert} title="Access restricted" text={`The ${current.label} section is not available for the ${titleCase(user.role)} role.`} action={<Link to="/admin" className="btn btn-primary">Back to dashboard</Link>} />}
       </main>
     </div>

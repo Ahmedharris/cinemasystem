@@ -144,12 +144,29 @@ Revenue = successful payments minus successful refunds, by payment date. Tickets
 
 ## Seed data
 
-`php artisan db:seed` runs, in order: `UsersSeeder` (cinemas + demo accounts), `MoviesSeeder`, `VenuesSeeder`
+For a **fresh** database, `php artisan db:seed` runs, in order: `UsersSeeder` (cinemas + demo accounts), `MoviesSeeder`, `VenuesSeeder`
 (categories, screens, seats), `ShowtimesSeeder` (the timetable), `PromotionsSeeder`, `FoodSeeder` and `HistorySeeder`.
 
 `HistorySeeder` writes about a month of **sample sales** (bookings, tickets, payments, refunds, food orders) so the
 dashboard and reports have something to show. It only runs while the `booking` table is empty and the numbers are the
 same on every run. It is demo data: do not run it on a production database (or remove it from `DatabaseSeeder`).
+
+### Add samples to an existing local catalogue
+
+From `backend/`, use `php artisan db:seed --class=DemoDataSeeder` **instead of** the default seeders,
+which can overwrite edited movies or screens. This requires the current schema, the original seat
+categories, active branches in Lahore, Karachi and Islamabad, and released `NOW_SHOWING` movies.
+Run while no one is making bookings. Only `local` and `testing` environments are allowed.
+
+The import adds two screens per city, seats, four daily slots per screen (29 days back to 6 days
+ahead), sample purchases, refunds, food orders and reviews. It fills the menu and promotions only
+when their respective tables are empty. Sales use the five original demo customers and new
+`@demo.qissa.test` reporting accounts, not personal accounts. The new accounts have no shared
+demo login. Use an original customer such as `ali.raza@example.com` to see sample bookings.
+
+Sample booking references start with `CMDM` and payment references with `DEMO-`. They count in
+dashboard and report totals. All inserts run in one transaction. The `DemoDataSeeder` / `v1`
+entry in `audit_log` records the new screen IDs and makes a repeat run a no-op.
 
 ## How sign-in works
 

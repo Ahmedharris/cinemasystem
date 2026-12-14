@@ -1,18 +1,18 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, X, SlidersHorizontal, Film } from 'lucide-react';
+import { Search, X, Film } from 'lucide-react';
 import { useDb, useDocumentTitle, useStored } from '../hooks/useDb';
 import { q } from '../lib/db';
 import MovieCard from '../components/MovieCard';
 import TrailerModal from '../components/TrailerModal';
-import { EmptyState, PageHeader } from '../components/ui/Misc';
+import { EmptyState } from '../components/ui/Misc';
 import { useUI } from '../context/UIContext';
 
 const STATUS = [{ v: 'NOW_SHOWING', l: 'Now showing' }, { v: 'COMING_SOON', l: 'Coming soon' }, { v: 'ALL', l: 'All' }];
 const SORTS = [{ v: 'rating', l: 'Top rated' }, { v: 'new', l: 'Newest' }, { v: 'title', l: 'Title A–Z' }, { v: 'length', l: 'Duration' }];
 
 export default function Movies() {
-  useDb();
+  const version = useDb();
   useDocumentTitle('Movies');
   const { toast } = useUI();
   const [sp, setSp] = useSearchParams();
@@ -29,7 +29,7 @@ export default function Movies() {
   const list = useMemo(() => {
     let out = q.movies().filter((m) => m.movie_status !== 'ARCHIVED');
     if (f.status !== 'ALL') out = out.filter((m) => m.movie_status === f.status);
-    if (f.q) { const s = f.q.toLowerCase(); out = out.filter((m) => `${m.title} ${m.director} ${m.cast_members}`.toLowerCase().includes(s)); }
+    if (f.q) { const s = f.q.toLowerCase(); out = out.filter((m) => `${m.title} ${m.director || ''} ${m.cast_members || ''}`.toLowerCase().includes(s)); }
     if (f.genre) out = out.filter((m) => q.genresOf(m.movie_id).some((g) => String(g.genre_id) === f.genre));
     if (f.lang) out = out.filter((m) => m.language === f.lang);
     if (f.rated) out = out.filter((m) => m.content_rating === f.rated);
@@ -41,7 +41,7 @@ export default function Movies() {
     };
     return [...out].sort(sorters[f.sort]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sp, q.movies().length]);
+  }, [sp, version]);
 
   const active = ['q', 'genre', 'lang', 'rated'].filter((k) => f[k]).length;
   const remind = (m) => {
@@ -52,24 +52,24 @@ export default function Movies() {
 
   return (
     <div className="container-x py-10">
-      <PageHeader eyebrow="Browse" title="Movies" subtitle="Find something to watch, check the showtimes and book your seats in a minute." />
-
-      <div className="card p-4 mb-8 space-y-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative flex-1 min-w-[14rem]">
-            <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-fg3" />
-            <input className="input pl-10" placeholder="Search by title, director or cast…" value={f.q} onChange={(e) => set('q', e.target.value)} />
-          </div>
-          <div className="flex gap-1.5 bg-panel2 p-1 rounded-xl border border-line">
-            {STATUS.map((s) => <button key={s.v} onClick={() => set('status', s.v)} className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-colors ${f.status === s.v ? 'bg-gold text-[#17110a]' : 'text-fg2 hover:text-fg'}`}>{s.l}</button>)}
-          </div>
+      <div className="flex flex-wrap gap-5 items-center justify-between mb-8">
+        <h1 className="text-4xl font-bold">Movies</h1>
+        <div className="relative w-full sm:w-80">
+          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-fg3" />
+          <input className="input pl-10" aria-label="Search by title, director or cast" placeholder="Title, director or cast" value={f.q} onChange={(e) => set('q', e.target.value)} />
         </div>
+      </div>
+      <div className="programme-head">
+        <div className="flex gap-4 sm:gap-8">
+          {STATUS.map((s) => <button key={s.v} onClick={() => set('status', s.v)} aria-pressed={f.status === s.v}>{s.l}</button>)}
+        </div>
+      </div>
+      <div className="mb-6">
         <div className="flex flex-wrap items-center gap-3">
-          <SlidersHorizontal size={16} className="text-fg3" />
           <select className="select input-sm w-auto" value={f.genre} onChange={(e) => set('genre', e.target.value)} aria-label="Genre"><option value="">All genres</option>{genres.map((g) => <option key={g.genre_id} value={g.genre_id}>{g.genre_name}</option>)}</select>
           <select className="select input-sm w-auto" value={f.lang} onChange={(e) => set('lang', e.target.value)} aria-label="Language"><option value="">All languages</option>{languages.map((l) => <option key={l}>{l}</option>)}</select>
           <select className="select input-sm w-auto" value={f.rated} onChange={(e) => set('rated', e.target.value)} aria-label="Rating"><option value="">Any age rating</option>{ratings.map((l) => <option key={l}>{l}</option>)}</select>
-          <div className="ml-auto flex items-center gap-3">
+          <div className="sm:ml-auto flex flex-wrap items-center gap-3">
             {active > 0 && <button className="text-sm text-fg2 hover:text-gold inline-flex items-center gap-1" onClick={reset}><X size={14} /> Clear filters</button>}
             <select className="select input-sm w-auto" value={f.sort} onChange={(e) => set('sort', e.target.value)} aria-label="Sort">{SORTS.map((s) => <option key={s.v} value={s.v}>Sort: {s.l}</option>)}</select>
           </div>

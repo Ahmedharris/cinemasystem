@@ -72,13 +72,13 @@ export default function AdminCounter() {
     <div>
       <PageHeader title="Counter sale" subtitle="Sell tickets and snacks at the box office. Payment is taken immediately and tickets are issued on the spot." />
       {offline && <div className="mb-4 flex items-center gap-2 rounded-lg border border-bad/40 bg-bad/10 px-4 py-3 text-sm text-bad"><WifiOff size={16} /> Cannot reach the server, so sales cannot be made. Start the backend (<code>php artisan serve</code>) and reload.</div>}
-      <div className="grid gap-6 xl:grid-cols-[1fr_24rem] items-start">
-        <div className="space-y-6">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem] items-start">
+        <div className="space-y-6 min-w-0">
           <div className="card card-pad">
             <div className="flex flex-wrap items-center gap-3 mb-5">
               {!scope && <select className="select input-sm w-auto" value={cinema} onChange={(e) => { setCinema(Number(e.target.value)); pick(null); }}>{q.cinemas().map((c) => <option key={c.cinema_id} value={c.cinema_id}>{c.cinema_name}</option>)}</select>}
-              <div className="flex gap-1.5 bg-panel2 p-1 rounded-xl border border-line">
-                {days.map((d) => <button key={d.date} onClick={() => { setDate(d.date); pick(null); }} className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold ${date === d.date ? 'bg-gold text-[#17110a]' : 'text-fg2'}`}>{d.label}</button>)}
+              <div className="flex overflow-x-auto gap-1.5 bg-panel2 p-1 rounded-xl border border-line">
+                {days.map((d) => <button key={d.date} onClick={() => { setDate(d.date); pick(null); }} aria-pressed={date === d.date} className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold ${date === d.date ? 'bg-gold text-white' : 'text-fg2'}`}>{d.label}</button>)}
               </div>
               <span className="text-xs text-fg3 ml-auto">{shows.length} shows available</span>
             </div>
@@ -87,7 +87,7 @@ export default function AdminCounter() {
                 {shows.map((s) => {
                   const f = q.showFull(s.showtime_id); const a = availability(s); const on = showId === s.showtime_id;
                   return (
-                    <button key={s.showtime_id} onClick={() => pick(s.showtime_id)} className={`text-left rounded-xl border p-3.5 transition-all ${on ? 'border-gold' : 'border-line hover:border-line2 bg-panel2'}`} style={on ? { background: 'rgba(245,184,46,.08)' } : undefined}>
+                    <button key={s.showtime_id} onClick={() => pick(s.showtime_id)} className={`text-left rounded-xl border p-3.5 transition-all ${on ? 'border-gold bg-gold/5' : 'border-line hover:border-line2 bg-panel2'}`}>
                       <div className="flex justify-between items-start gap-2"><span className="font-display font-bold text-lg">{time12(s.start_time)}</span><span className="text-xs text-fg3">{a.free} free</span></div>
                       <div className="font-medium text-sm truncate mt-0.5">{f.movie.title}</div>
                       <div className="text-xs text-fg2 mb-2">{f.screen.screen_name} · {SCREEN_TYPE_LABEL[f.screen.screen_type]}</div>

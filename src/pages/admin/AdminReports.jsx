@@ -63,21 +63,21 @@ export default function AdminReports() {
         </div>
 
         <div className="grid gap-6 xl:grid-cols-2">
-          <div className="card overflow-hidden">
+          <div className="card overflow-x-auto">
             <div className="p-5 border-b border-line"><h3 className="font-semibold">Top customers</h3><p className="text-xs text-fg3 mt-0.5">Customers spending above the average of {money(cust.average)}</p></div>
             <table className="tbl"><thead><tr><th>Customer</th><th>Bookings</th><th>Spent</th></tr></thead><tbody>
               {cust.customers.slice(0, 8).map((c) => <tr key={c.user_id}><td className="font-medium">{c.label}</td><td>{c.bookings}</td><td className="font-semibold">{money(c.value)}</td></tr>)}
               {!cust.customers.length && <tr><td colSpan={3} className="text-center text-fg3 py-6">No data.</td></tr>}
             </tbody></table>
           </div>
-          <div className="card overflow-hidden">
+          <div className="card overflow-x-auto">
             <div className="p-5 border-b border-line"><h3 className="font-semibold">Promotion performance</h3><p className="text-xs text-fg3 mt-0.5">All time, confirmed bookings only</p></div>
             <table className="tbl"><thead><tr><th>Code</th><th>Redemptions</th><th>Discount given</th></tr></thead><tbody>
               {r.promotions.map((p) => <tr key={p.promotion_id}><td className="font-mono font-bold tracking-wider text-gold">{p.promo_code}</td><td>{p.uses}</td><td>{money(p.discount)}</td></tr>)}
               {!r.promotions.length && <tr><td colSpan={3} className="text-center text-fg3 py-6">No promotions yet.</td></tr>}
             </tbody></table>
           </div>
-          <div className="card overflow-hidden xl:col-span-2">
+          <div className="card overflow-x-auto xl:col-span-2">
             <div className="p-5 border-b border-line"><h3 className="font-semibold">Food sales</h3></div>
             <table className="tbl"><thead><tr><th>Item</th><th>Units</th><th>Revenue</th></tr></thead><tbody>
               {r.food_sales.map((f) => <tr key={f.label}><td className="font-medium">{f.label}</td><td>{f.value}</td><td>{money(f.revenue)}</td></tr>)}

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Search, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Download } from 'lucide-react';
+import { Search, ArrowUpDown, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Download } from 'lucide-react';
 import { EmptyState } from './Misc';
 import { downloadCSV } from '../../lib/format';
 
@@ -56,7 +56,7 @@ export default function DataTable({
           {searchText && (
             <div className="relative flex-1 min-w-[12rem] max-w-sm">
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg3" />
-              <input className="input input-sm pl-9" placeholder={searchPlaceholder} value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
+              <input type="search" aria-label={searchPlaceholder} className="input input-sm pl-9" placeholder={searchPlaceholder} value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
             </div>
           )}
           {filters.map((f) => (
@@ -65,9 +65,10 @@ export default function DataTable({
               {f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
           ))}
-          <div className="flex items-center gap-2 ml-auto">
+          <div className="flex flex-wrap items-center gap-2 ml-auto">
+            {(search || Object.values(fv).some(Boolean)) && <button className="btn btn-ghost btn-sm" onClick={() => { setSearch(''); setFv({}); setPage(1); }}>Clear filters</button>}
             {toolbar}
-            {exportName && <button className="btn btn-outline btn-sm" onClick={exportCsv} title="Export the filtered rows"><Download size={14} /> CSV</button>}
+            {exportName && <button className="btn btn-outline btn-sm" onClick={exportCsv} disabled={!processed.length} title="Export the filtered rows"><Download size={14} /> Export CSV</button>}
           </div>
         </div>
       )}
@@ -76,11 +77,12 @@ export default function DataTable({
           <thead>
             <tr>
               {columns.map((c) => (
-                <th key={c.key} className={`${c.sort ? 'sortable' : ''} ${c.className || ''}`} style={{ textAlign: c.align }} onClick={() => toggleSort(c)}>
-                  <span className="inline-flex items-center gap-1">
+                <th key={c.key} scope="col" className={`${c.sort ? 'sortable' : ''} ${c.className || ''}`} style={{ textAlign: c.align }}
+                  aria-sort={sort?.key === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
+                  {c.sort ? <button type="button" className="inline-flex items-center gap-1.5" onClick={() => toggleSort(c)}>
                     {c.header}
-                    {sort && sort.key === c.key && (sort.dir === 'asc' ? <ChevronUp size={13} /> : <ChevronDown size={13} />)}
-                  </span>
+                    {sort?.key !== c.key ? <ArrowUpDown size={12} className="text-fg3" /> : sort.dir === 'asc' ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                  </button> : c.header}
                 </th>
               ))}
             </tr>

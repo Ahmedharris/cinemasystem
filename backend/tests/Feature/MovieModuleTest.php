@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -38,7 +39,7 @@ class MovieModuleTest extends TestCase
         return array_merge([
             'title' => 'Test Feature', 'duration_minutes' => 101, 'release_date' => '2030-01-15', 'language' => 'English',
             'content_rating' => 'PG', 'director' => 'T. Director', 'cast_members' => 'A, B', 'synopsis' => 'A test movie.',
-            'poster_url' => null, 'trailer_url' => 'https://example.com/trailer', 'movie_status' => 'COMING_SOON', 'genre_ids' => [1, 2],
+            'trailer_url' => 'https://example.com/trailer', 'movie_status' => 'COMING_SOON', 'genre_ids' => [1, 2],
         ], $over);
     }
 
@@ -78,6 +79,10 @@ class MovieModuleTest extends TestCase
         $admin = $this->token('admin@qissa.pk');
         $this->as($admin)->postJson('/api/movies', $this->movieBody(['title' => '', 'duration_minutes' => 5, 'content_rating' => 'X']))
             ->assertStatus(422)->assertJsonValidationErrors(['title', 'duration_minutes', 'content_rating']);
+        $this->as($admin)->postJson('/api/movies', $this->movieBody(['poster_url' => 'https://example.com/poster.jpg']))
+            ->assertStatus(422)->assertJsonValidationErrors(['poster_url']);
+        $this->as($admin)->post('/api/movies', $this->movieBody(['poster' => UploadedFile::fake()->create('not-image.pdf', 10, 'application/pdf')]))
+            ->assertStatus(422)->assertJsonValidationErrors(['poster']);
         $this->as($admin)->postJson('/api/movies', $this->movieBody(['genre_ids' => [9999]]))
             ->assertStatus(422)->assertJsonPath('errors.genre_ids.0', 'One of the chosen genres does not exist.');
         $this->as($admin)->putJson('/api/movies/999999', $this->movieBody())->assertStatus(404);

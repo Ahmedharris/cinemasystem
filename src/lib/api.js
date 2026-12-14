@@ -7,16 +7,17 @@ export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000/a
 
 async function request(method, path, body) {
   const token = getToken();
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
   let res;
   try {
     res = await fetch(API_URL + path, {
       method,
       headers: {
         Accept: 'application/json',
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(!isForm && body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {})
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined
+      body: body === undefined ? undefined : (isForm ? body : JSON.stringify(body))
     });
   } catch {
     const e = appError('Cannot reach the server. Start the backend (php artisan serve in the backend folder) and try again.');

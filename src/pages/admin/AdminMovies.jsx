@@ -37,20 +37,35 @@ export default function AdminMovies() {
     { name: 'cast_members', label: 'Cast', full: true, placeholder: 'Comma separated names' },
     { name: 'genre_ids', label: 'Genres', type: 'multi', options: genres.map((g) => ({ value: g.genre_id, label: g.genre_name })) },
     { name: 'synopsis', label: 'Synopsis', type: 'textarea', rows: 4 },
-    { name: 'poster_url', label: 'Poster image URL', hint: 'Optional — a generated poster is used when empty.' },
-    { name: 'trailer_url', label: 'Trailer URL' }
+    { name: 'poster', label: 'Poster image', type: 'image', existingKey: 'poster_url', full: true, hint: 'Optional — upload JPG, PNG, WEBP, or GIF (max 5 MB). A generated poster is used when empty.' },
+    { name: 'trailer_url', label: 'Trailer URL', full: true }
   ];
 
   // Every change is sent to the database through the API, then the catalogue is reloaded from it.
   const save = async (v) => {
-    const body = {
-      title: v.title, duration_minutes: Number(v.duration_minutes), release_date: v.release_date, language: v.language,
-      content_rating: v.content_rating, director: v.director || null, cast_members: v.cast_members || null, synopsis: v.synopsis || null,
-      poster_url: v.poster_url || null, trailer_url: v.trailer_url || null, movie_status: v.movie_status,
-      genre_ids: (v.genre_ids || []).map(Number)
-    };
-    if (edit.movie_id) { await api.put(`/movies/${edit.movie_id}`, body); toast.success('Movie updated.'); }
-    else { await api.post('/movies', body); toast.success('Movie added.'); }
+    const body = new FormData();
+    body.append('title', v.title);
+    body.append('duration_minutes', String(Number(v.duration_minutes)));
+    body.append('release_date', v.release_date);
+    body.append('language', v.language);
+    body.append('content_rating', v.content_rating);
+    if (v.director) body.append('director', v.director);
+    if (v.cast_members) body.append('cast_members', v.cast_members);
+    if (v.synopsis) body.append('synopsis', v.synopsis);
+    if (v.trailer_url) body.append('trailer_url', v.trailer_url);
+    body.append('movie_status', v.movie_status);
+    (v.genre_ids || []).forEach((id) => body.append('genre_ids[]', String(Number(id))));
+    if (v.poster instanceof File) body.append('poster', v.poster);
+    if (v.remove_poster) body.append('remove_poster', '1');
+
+    if (edit.movie_id) {
+      body.append('_method', 'PUT');
+      await api.post(`/movies/${edit.movie_id}`, body);
+      toast.success('Movie updated.');
+    } else {
+      await api.post('/movies', body);
+      toast.success('Movie added.');
+    }
     await loadCatalogue();
   };
   const remove = async (m) => {

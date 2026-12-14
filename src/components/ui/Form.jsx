@@ -1,6 +1,95 @@
 import { useEffect, useState } from 'react';
+import { Image as ImageIcon, Upload, X } from 'lucide-react';
 import Modal from './Modal';
 import { Spinner } from './Misc';
+
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const ALLOWED_IMAGE_EXTS = /\.(jpe?g|png|webp|gif)$/i;
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+function validateImageFile(file) {
+  if (!(file instanceof File)) return null;
+  const typeOk = file.type ? ALLOWED_IMAGE_TYPES.includes(file.type) : ALLOWED_IMAGE_EXTS.test(file.name);
+  if (!typeOk) return 'Please choose a valid image file (JPG, PNG, WEBP, or GIF).';
+  if (file.size > MAX_IMAGE_BYTES) return 'Image must be 5 MB or smaller.';
+  return null;
+}
+
+function ImageInput({ id, file, existingUrl, removed, accept, disabled, error, onChange, onError }) {
+  const [objectUrl, setObjectUrl] = useState(null);
+
+  useEffect(() => {
+    if (!(file instanceof File)) {
+      setObjectUrl(null);
+      return undefined;
+    }
+    const url = URL.createObjectURL(file);
+    setObjectUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  const previewUrl = objectUrl || (!removed ? existingUrl : null);
+
+  const handleFile = (e) => {
+    const picked = e.target.files?.[0];
+    if (!picked) return;
+    const err = validateImageFile(picked);
+    if (err) {
+      e.target.value = '';
+      onError(err);
+      return;
+    }
+    onChange(picked, false);
+  };
+
+  return (
+    <div className={`flex flex-wrap items-center gap-4 rounded-xl border bg-panel2/60 p-3 ${error ? 'border-bad' : 'border-line'}`}>
+      <div className="w-16 h-24 rounded-lg border border-line bg-panel3 overflow-hidden flex items-center justify-center shrink-0">
+        {previewUrl ? (
+          <img src={previewUrl} alt="Poster preview" className="w-full h-full object-cover" />
+        ) : (
+          <ImageIcon size={22} className="text-fg3" />
+        )}
+      </div>
+      <div className="flex-1 min-w-[12rem] space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor={id} className={`btn btn-secondary btn-sm cursor-pointer ${disabled ? 'opacity-50 pointer-events-none' : ''}`}>
+            <Upload size={14} /> {previewUrl ? 'Change image' : 'Choose image'}
+          </label>
+          <input
+            id={id}
+            type="file"
+            accept={accept || 'image/jpeg,image/png,image/webp,image/gif'}
+            disabled={disabled}
+            onChange={handleFile}
+            className="sr-only"
+          />
+          {previewUrl && (
+            <button
+              type="button"
+              disabled={disabled}
+              className="btn btn-ghost btn-sm text-bad"
+              onClick={() => {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+                onChange(null, true);
+              }}
+            >
+              <X size={14} /> Remove
+            </button>
+          )}
+        </div>
+        <div className="text-xs text-fg3 truncate">
+          {file instanceof File
+            ? `${file.name} (${(file.size / 1024).toFixed(0)} KB)`
+            : previewUrl
+              ? 'Current uploaded poster'
+              : 'No image selected'}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function Field({ label, error, hint, required, children, className = '' }) {
   return (
@@ -24,7 +113,10 @@ export function FormModal({ open, title, subtitle, fields, initial = {}, onSubmi
   useEffect(() => {
     if (open) {
       const v = {};
-      fields.forEach((f) => { v[f.name] = initial[f.name] ?? (f.type === 'multi' ? [] : f.type === 'checkbox' ? false : ''); });
+      fields.forEach((f) => {
+        v[f.name] = initial[f.name] ?? (f.type === 'multi' ? [] : f.type === 'checkbox' ? false : f.type === 'image' ? null : '');
+        if (f.type === 'image') v[`remove_${f.name}`] = false;
+      });
       setValues(derive ? { ...v, ...derive(v, null) } : v);
       setErrors({}); setFormError('');
     }
@@ -46,7 +138,15 @@ export function FormModal({ open, title, subtitle, fields, initial = {}, onSubmi
     fields.forEach((f) => {
       if (f.hidden && f.hidden(values)) return;
       let v = values[f.name];
-      if (f.required && isEmpty(v)) errs[f.name] = 'This field is required.';
+      if (f.type === 'image') {
+        const hasExisting = f.existingKey ? !!initial[f.existingKey] && !values[`remove_${f.name}`] : false;
+        if (f.required && !(v instanceof File) && !hasExisting) errs[f.name] = 'This field is required.';
+        else if (v instanceof File) {
+          const imgErr = validateImageFile(v);
+          if (imgErr) errs[f.name] = imgErr;
+        }
+        out[`remove_${f.name}`] = !!values[`remove_${f.name}`];
+      } else if (f.required && isEmpty(v)) errs[f.name] = 'This field is required.';
       else if (f.type === 'number' && !isEmpty(v)) {
         const n = Number(v);
         if (Number.isNaN(n)) errs[f.name] = 'Enter a valid number.';
@@ -102,6 +202,24 @@ export function FormModal({ open, title, subtitle, fields, initial = {}, onSubmi
               return <button key={o.value} type="button" className={`chip ${on ? 'chip-active' : ''}`} onClick={() => set(f.name, on ? values[f.name].filter((x) => x !== o.value) : [...(values[f.name] || []), o.value])}>{o.label}</button>;
             })}
           </div>
+        );
+        break;
+      case 'image':
+        control = (
+          <ImageInput
+            id={common.id}
+            file={v instanceof File ? v : null}
+            existingUrl={f.existingKey ? initial[f.existingKey] : null}
+            removed={!!values[`remove_${f.name}`]}
+            accept={f.accept}
+            disabled={common.disabled}
+            error={errors[f.name]}
+            onChange={(file, removed) => {
+              setValues((prev) => ({ ...prev, [f.name]: file, [`remove_${f.name}`]: removed }));
+              setErrors((e) => ({ ...e, [f.name]: undefined }));
+            }}
+            onError={(msg) => setErrors((e) => ({ ...e, [f.name]: msg }))}
+          />
         );
         break;
       default:

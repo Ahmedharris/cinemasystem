@@ -65,19 +65,22 @@ class MovieController extends Controller
             return $this->fieldError('genre_ids', 'One of the chosen genres does not exist.');
         }
 
+        $posterUrl = $this->storePoster($request);
+
         DB::beginTransaction();
         try {
             DB::insert(
                 'INSERT INTO movie (title, duration_minutes, release_date, language, content_rating, director,
                                     cast_members, synopsis, poster_url, trailer_url, movie_status)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                $this->movieParams($data)
+                $this->movieParams($data, $posterUrl)
             );
             $id = (int) DB::getPdo()->lastInsertId();
             $this->saveGenres($id, $genreIds);
             DB::commit();
         } catch (\Throwable $e) {
             DB::rollBack();
+            $this->deleteStoredPoster($posterUrl);
             throw $e;
         }
 
@@ -102,6 +105,10 @@ class MovieController extends Controller
             return $this->fieldError('genre_ids', 'One of the chosen genres does not exist.');
         }
 
+        $removePoster = $request->boolean('remove_poster');
+        $newPosterUrl = $request->hasFile('poster') ? $this->storePoster($request) : null;
+        $posterUrl = $newPosterUrl ?? ($removePoster ? null : $before->poster_url);
+
         DB::beginTransaction();
         try {
             DB::update(
@@ -109,13 +116,18 @@ class MovieController extends Controller
                     SET title = ?, duration_minutes = ?, release_date = ?, language = ?, content_rating = ?, director = ?,
                         cast_members = ?, synopsis = ?, poster_url = ?, trailer_url = ?, movie_status = ?
                   WHERE movie_id = ?',
-                [...$this->movieParams($data), $id]
+                [...$this->movieParams($data, $posterUrl), $id]
             );
             $this->saveGenres($id, $genreIds);
             DB::commit();
         } catch (\Throwable $e) {
             DB::rollBack();
+            $this->deleteStoredPoster($newPosterUrl);
             throw $e;
+        }
+
+        if ($newPosterUrl !== null || $removePoster) {
+            $this->deleteStoredPoster($before->poster_url);
         }
 
         $after = $this->findMovie($id);
@@ -145,6 +157,7 @@ class MovieController extends Controller
             }
             throw $e;
         }
+        $this->deleteStoredPoster($movie->poster_url);
         $this->audit($request, $this->actorId($request), 'DELETE', 'movie', $id, $this->auditView($movie, $genreIds), null);
 
         return response()->json(['message' => 'Movie deleted.']);
@@ -264,24 +277,66 @@ class MovieController extends Controller
             'director' => ['nullable', 'string', 'max:120'],
             'cast_members' => ['nullable', 'string', 'max:500'],
             'synopsis' => ['nullable', 'string', 'max:5000'],
-            'poster_url' => ['nullable', 'url', 'max:500'],
+            'poster' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
+            'poster_url' => ['prohibited'],
+            'remove_poster' => ['nullable', 'boolean'],
             'trailer_url' => ['nullable', 'url', 'max:500'],
             'movie_status' => ['required', Rule::in(self::STATUSES)],
             'genre_ids' => ['nullable', 'array'],
             'genre_ids.*' => ['integer'],
+        ], [
+            'poster.image' => 'Please upload a valid image file (JPG, PNG, WEBP, or GIF).',
+            'poster.mimes' => 'Please upload a valid image file (JPG, PNG, WEBP, or GIF).',
+            'poster_url.prohibited' => 'Upload a movie poster image file instead of a URL.',
         ]);
     }
 
     /** Values for the INSERT / UPDATE column list, in order (empty strings become NULL). */
-    private function movieParams(array $d): array
+    private function movieParams(array $d, ?string $posterUrl): array
     {
         $blank = fn ($v) => (isset($v) && trim((string) $v) !== '') ? trim((string) $v) : null;
 
         return [
             trim($d['title']), (int) $d['duration_minutes'], $d['release_date'], trim($d['language']), $d['content_rating'],
             $blank($d['director'] ?? null), $blank($d['cast_members'] ?? null), $blank($d['synopsis'] ?? null),
-            $blank($d['poster_url'] ?? null), $blank($d['trailer_url'] ?? null), $d['movie_status'],
+            $posterUrl, $blank($d['trailer_url'] ?? null), $d['movie_status'],
         ];
+    }
+
+    private function storePoster(Request $request): ?string
+    {
+        if (! $request->hasFile('poster')) {
+            return null;
+        }
+        $file = $request->file('poster');
+        $dir = public_path('uploads/posters');
+        if (! is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
+        $ext = $file->extension() ?: 'jpg';
+        $filename = 'poster_'.bin2hex(random_bytes(12)).'.'.$ext;
+        $file->move($dir, $filename);
+
+        return $request->getSchemeAndHttpHost().'/uploads/posters/'.$filename;
+    }
+
+    private function deleteStoredPoster(?string $url): void
+    {
+        if (! $url) {
+            return;
+        }
+        $path = parse_url($url, PHP_URL_PATH);
+        if (! is_string($path) || ! str_starts_with($path, '/uploads/posters/')) {
+            return;
+        }
+        $filename = basename($path);
+        if (! preg_match('/^[A-Za-z0-9._-]+$/', $filename)) {
+            return;
+        }
+        $fullPath = public_path('uploads/posters/'.$filename);
+        if (is_file($fullPath)) {
+            @unlink($fullPath);
+        }
     }
 
     private function findMovie(int $id): ?object

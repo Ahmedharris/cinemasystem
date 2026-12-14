@@ -58,7 +58,8 @@ class FoodModuleTest extends TestCase
         $menu = collect($res->json('food'));
         $this->assertGreaterThanOrEqual(12, $menu->count());
         $this->assertSame('🍿', $menu->firstWhere('food_item_id', 1)['emoji']);
-        $this->assertContains('UNAVAILABLE', $menu->pluck('availability_status')->all()); // sold-out items are listed too
+        $this->assertSame('AVAILABLE', $menu->firstWhere('food_item_id', 10)['availability_status']);
+        $this->assertGreaterThan(0, $menu->firstWhere('food_item_id', 10)['stock_quantity']);
         $price = $menu->firstWhere('food_item_id', 1)['current_price'];
         $this->assertTrue(is_int($price) || is_float($price)); // a number, not a string
         $this->assertArrayNotHasKey('units_sold', $menu->first());
@@ -120,6 +121,24 @@ class FoodModuleTest extends TestCase
         // a cancelled booking no longer counts as sold
         $this->as($customer)->postJson("/api/bookings/$id/cancel")->assertOk();
         $this->assertSame($before, collect($this->as($admin)->getJson('/api/food/all')->json('food'))->firstWhere('food_item_id', 1)['units_sold']);
+    }
+
+    public function test_selling_food_reduces_stock_without_finishing_it_after_one_sale(): void
+    {
+        $beforeStock = (int) DB::selectOne('SELECT stock_quantity FROM food_item WHERE food_item_id = 1')->stock_quantity;
+        $this->assertGreaterThan(2, $beforeStock);
+
+        [$customer, $bookingId] = $this->paidBookingWithFood(); // sells 2 of item #1 and 1 of item #7
+
+        $afterItem1 = DB::selectOne('SELECT stock_quantity, availability_status FROM food_item WHERE food_item_id = 1');
+        $this->assertSame($beforeStock - 2, (int) $afterItem1->stock_quantity);
+        $this->assertSame('AVAILABLE', $afterItem1->availability_status);
+
+        // Cancelling restores the stock
+        $this->as($customer)->postJson("/api/bookings/$bookingId/cancel")->assertOk();
+        $restoredItem1 = DB::selectOne('SELECT stock_quantity, availability_status FROM food_item WHERE food_item_id = 1');
+        $this->assertSame($beforeStock, (int) $restoredItem1->stock_quantity);
+        $this->assertSame('AVAILABLE', $restoredItem1->availability_status);
     }
 
     public function test_orders_move_one_step_at_a_time_inside_their_own_cinema(): void

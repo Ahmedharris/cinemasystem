@@ -347,15 +347,18 @@ class BookingController extends Controller
 
         $ids = array_map('intval', array_keys($items));
         $foods = [];
-        foreach (DB::select('SELECT food_item_id, item_name, current_price, availability_status FROM food_item WHERE food_item_id IN ('.$this->placeholders($ids).')', $ids) as $f) {
+        foreach (DB::select('SELECT food_item_id, item_name, current_price, stock_quantity, availability_status FROM food_item WHERE food_item_id IN ('.$this->placeholders($ids).')', $ids) as $f) {
             $foods[(int) $f->food_item_id] = $f;
         }
         foreach ($ids as $foodId) {
             if (! isset($foods[$foodId])) {
                 $this->fail('One of the food items does not exist.');
             }
-            if ($foods[$foodId]->availability_status !== 'AVAILABLE') {
+            if ($foods[$foodId]->availability_status !== 'AVAILABLE' || (int) $foods[$foodId]->stock_quantity <= 0) {
                 $this->fail("{$foods[$foodId]->item_name} is no longer available.");
+            }
+            if ((int) $foods[$foodId]->stock_quantity < $items[$foodId]) {
+                $this->fail("Only {$foods[$foodId]->stock_quantity} left for {$foods[$foodId]->item_name}.");
             }
         }
 
@@ -407,6 +410,30 @@ class BookingController extends Controller
                 $code = $this->randomCode(16);
             } while (DB::selectOne('SELECT ticket_id FROM ticket WHERE ticket_code = ?', [$code]));
             DB::insert("INSERT INTO ticket (booking_seat_id, ticket_code, ticket_status, issued_at) VALUES (?, ?, 'VALID', ?)", [$seat->booking_seat_id, $code, $now]);
+        }
+        $foodLines = DB::select(
+            "SELECT d.food_item_id, d.quantity
+               FROM order_detail d
+               JOIN food_order o ON o.food_order_id = d.food_order_id
+              WHERE o.booking_id = ? AND o.order_status <> 'CANCELLED'
+              ORDER BY d.order_detail_id",
+            [$booking->booking_id]
+        );
+        foreach ($foodLines as $line) {
+            $item = DB::selectOne(
+                'SELECT food_item_id, item_name, stock_quantity, availability_status FROM food_item WHERE food_item_id = ? FOR UPDATE',
+                [$line->food_item_id]
+            );
+            if (! $item || $item->availability_status !== 'AVAILABLE' || (int) $item->stock_quantity < (int) $line->quantity) {
+                $name = $item ? $item->item_name : 'One of the food items';
+                $this->fail("{$name} no longer has enough stock available.", 409);
+            }
+            $newStock = max(0, (int) $item->stock_quantity - (int) $line->quantity);
+            $newStatus = $newStock === 0 ? 'UNAVAILABLE' : 'AVAILABLE';
+            DB::update(
+                'UPDATE food_item SET stock_quantity = ?, availability_status = ? WHERE food_item_id = ?',
+                [$newStock, $newStatus, $line->food_item_id]
+            );
         }
         DB::update("UPDATE food_order SET order_status = 'PLACED' WHERE booking_id = ? AND order_status <> 'CANCELLED'", [$booking->booking_id]);
     }

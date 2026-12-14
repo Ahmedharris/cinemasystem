@@ -285,6 +285,7 @@ CREATE TABLE food_item (
   description         VARCHAR(255) NULL,
   emoji               VARCHAR(16) NULL,                        -- icon shown on the menu
   current_price       DECIMAL(10,2) NOT NULL,
+  stock_quantity      INT UNSIGNED NOT NULL DEFAULT 100,
   availability_status ENUM('AVAILABLE','UNAVAILABLE') NOT NULL DEFAULT 'AVAILABLE',
   CONSTRAINT ck_food_price CHECK (current_price >= 0)
 ) ENGINE=InnoDB;

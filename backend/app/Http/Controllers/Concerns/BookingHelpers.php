@@ -377,6 +377,24 @@ trait BookingHelpers
               WHERE bs.booking_id = ? AND t.ticket_status = 'VALID'",
             [$booking->booking_id]
         );
+        if ($booking->booking_status === 'CONFIRMED') {
+            $restock = DB::select(
+                "SELECT d.food_item_id, d.quantity
+                   FROM order_detail d
+                   JOIN food_order o ON o.food_order_id = d.food_order_id
+                  WHERE o.booking_id = ? AND o.order_status NOT IN ('CANCELLED', 'COLLECTED')",
+                [$booking->booking_id]
+            );
+            foreach ($restock as $line) {
+                DB::update(
+                    "UPDATE food_item
+                        SET stock_quantity = stock_quantity + ?,
+                            availability_status = 'AVAILABLE'
+                      WHERE food_item_id = ?",
+                    [(int) $line->quantity, $line->food_item_id]
+                );
+            }
+        }
         DB::update("UPDATE food_order SET order_status = 'CANCELLED' WHERE booking_id = ? AND order_status <> 'COLLECTED'", [$booking->booking_id]);
 
         return $refunded;

@@ -37,7 +37,7 @@ export default function AdminCounter() {
   const prices = showId ? priceMap(showId) : {};
   const seatObjs = full ? sel.map((id) => q.seatsOf(full.show.screen_id).find((s) => s.seat_id === id)).filter(Boolean).sort((a, b) => a.row_label.localeCompare(b.row_label) || a.seat_number - b.seat_number) : [];
   const ticketTotal = seatObjs.reduce((a, s) => a + prices[s.seat_category_id], 0);
-  const foodItems = q.food().filter((f) => f.availability_status === 'AVAILABLE');
+  const foodItems = q.food().filter((f) => f.availability_status === 'AVAILABLE' && (f.stock_quantity == null || f.stock_quantity > 0));
   const foodTotal = Object.entries(food).reduce((a, [id, n]) => a + n * q.foodItem(id).current_price, 0);
   const total = ticketTotal + foodTotal;
   const change = method === 'CASH' && Number(tendered) >= total ? Number(tendered) - total : null;
@@ -48,7 +48,11 @@ export default function AdminCounter() {
     else if (sel.length >= MAX_SEATS) toast.info(`Maximum ${MAX_SEATS} seats per sale.`);
     else setSel([...sel, seat.seat_id]);
   };
-  const adjust = (id, d) => setFood((f) => ({ ...f, [id]: Math.max(0, Math.min(10, (f[id] || 0) + d)) }));
+  const adjust = (id, d) => {
+    const item = q.foodItem(id);
+    const cap = Math.min(10, item?.stock_quantity ?? 10);
+    setFood((f) => ({ ...f, [id]: Math.max(0, Math.min(cap, (f[id] || 0) + d)) }));
+  };
   const reset = () => { setSel([]); setFood({}); setPhone(''); setTendered(''); setDone(null); };
 
   // the server holds the seats, takes the payment and issues the tickets in one step (all or nothing)

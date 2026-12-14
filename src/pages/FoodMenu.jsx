@@ -23,7 +23,7 @@ export default function FoodMenu() {
       {!items.length && <EmptyState title="No items available" text="Check back later or choose another category." />}
       <div className="grid gap-x-10 sm:grid-cols-2">
         {items.map((f) => {
-          const off = f.availability_status !== 'AVAILABLE';
+          const off = f.availability_status !== 'AVAILABLE' || (f.stock_quantity != null && f.stock_quantity <= 0);
           return (
             <div key={f.food_item_id} className={`border-t border-line py-6 flex gap-4 ${off ? 'opacity-65' : ''}`}>
               <MenuIcon category={f.category} />

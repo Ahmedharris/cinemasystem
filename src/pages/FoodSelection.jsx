@@ -30,7 +30,11 @@ export default function FoodSelection() {
   const items = q.food().filter((f) => cat === 'ALL' || f.category === cat);
   const lines = Object.entries(qty).filter(([, n]) => n > 0).map(([id, n]) => { const it = q.foodItem(id); return { name: it.item_name, qty: n, total: n * it.current_price }; });
   const subtotal = lines.reduce((a, l) => a + l.total, 0);
-  const change = (id, d) => setQty((cur) => ({ ...cur, [id]: Math.max(0, Math.min(10, (cur[id] || 0) + d)) }));
+  const change = (id, d) => {
+    const item = q.foodItem(id);
+    const cap = Math.min(10, item?.stock_quantity ?? 10);
+    setQty((cur) => ({ ...cur, [id]: Math.max(0, Math.min(cap, (cur[id] || 0) + d)) }));
+  };
 
   const next = async (skip) => {
     setBusy(true);
@@ -52,7 +56,7 @@ export default function FoodSelection() {
           <div className="grid gap-4 sm:grid-cols-2">
             {items.map((f) => {
               const n = qty[f.food_item_id] || 0;
-              const off = f.availability_status !== 'AVAILABLE';
+              const off = f.availability_status !== 'AVAILABLE' || (f.stock_quantity != null && f.stock_quantity <= 0);
               return (
                 <div key={f.food_item_id} className={`card p-4 flex gap-4 ${off ? 'opacity-50' : n ? 'border-gold/60' : ''}`}>
                   <MenuIcon category={f.category} />

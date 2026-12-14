@@ -53,9 +53,12 @@ class FoodController extends Controller
             return $error;
         }
 
+        $stock = $data['stock_quantity'] ?? ($data['availability_status'] === 'UNAVAILABLE' ? 0 : 100);
+        $status = $stock === 0 ? 'UNAVAILABLE' : $data['availability_status'];
+
         DB::insert(
-            'INSERT INTO food_item (item_name, category, description, emoji, current_price, availability_status) VALUES (?, ?, ?, ?, ?, ?)',
-            [$data['item_name'], $data['category'], $data['description'], $data['emoji'], $data['current_price'], $data['availability_status']]
+            'INSERT INTO food_item (item_name, category, description, emoji, current_price, stock_quantity, availability_status) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [$data['item_name'], $data['category'], $data['description'], $data['emoji'], $data['current_price'], $stock, $status]
         );
         $id = (int) DB::getPdo()->lastInsertId();
         $created = $this->find($id);
@@ -76,9 +79,12 @@ class FoodController extends Controller
             return $error;
         }
 
+        $stock = $data['stock_quantity'] ?? ($data['availability_status'] === 'AVAILABLE' && (int) $before->stock_quantity === 0 ? 100 : (int) $before->stock_quantity);
+        $status = $stock === 0 ? 'UNAVAILABLE' : $data['availability_status'];
+
         DB::update(
-            'UPDATE food_item SET item_name = ?, category = ?, description = ?, emoji = ?, current_price = ?, availability_status = ? WHERE food_item_id = ?',
-            [$data['item_name'], $data['category'], $data['description'], $data['emoji'], $data['current_price'], $data['availability_status'], $id]
+            'UPDATE food_item SET item_name = ?, category = ?, description = ?, emoji = ?, current_price = ?, stock_quantity = ?, availability_status = ? WHERE food_item_id = ?',
+            [$data['item_name'], $data['category'], $data['description'], $data['emoji'], $data['current_price'], $stock, $status, $id]
         );
         $after = $this->find($id);
         $this->audit($request, $this->actorId($request), 'UPDATE', 'food_item', $id, (array) $before, (array) $after);
@@ -161,13 +167,14 @@ class FoodController extends Controller
 
         return array_map(function ($f) {
             $f->current_price = (float) $f->current_price;
+            $f->stock_quantity = (int) $f->stock_quantity;
             if (isset($f->units_sold)) {
                 $f->units_sold = (int) $f->units_sold;
             }
 
             return $f;
         }, DB::select(
-            "SELECT f.food_item_id, f.item_name, f.category, f.description, f.emoji, f.current_price, f.availability_status $sold
+            "SELECT f.food_item_id, f.item_name, f.category, f.description, f.emoji, f.current_price, f.stock_quantity, f.availability_status $sold
                FROM food_item f ORDER BY f.food_item_id"
         ));
     }
@@ -175,11 +182,12 @@ class FoodController extends Controller
     private function find(int $id): ?object
     {
         $item = DB::selectOne(
-            'SELECT food_item_id, item_name, category, description, emoji, current_price, availability_status FROM food_item WHERE food_item_id = ?',
+            'SELECT food_item_id, item_name, category, description, emoji, current_price, stock_quantity, availability_status FROM food_item WHERE food_item_id = ?',
             [$id]
         );
         if ($item) {
             $item->current_price = (float) $item->current_price;
+            $item->stock_quantity = (int) $item->stock_quantity;
         }
 
         return $item;
@@ -193,11 +201,13 @@ class FoodController extends Controller
             'description' => ['nullable', 'string', 'max:255'],
             'emoji' => ['nullable', 'string', 'max:16'],
             'current_price' => ['required', 'numeric', 'min:1', 'max:99999'],
+            'stock_quantity' => ['nullable', 'integer', 'min:0', 'max:999999'],
             'availability_status' => ['required', Rule::in(['AVAILABLE', 'UNAVAILABLE'])],
         ]);
         $data['item_name'] = trim($data['item_name']);
         $data['description'] = isset($data['description']) && trim($data['description']) !== '' ? trim($data['description']) : null;
         $data['emoji'] = isset($data['emoji']) && trim($data['emoji']) !== '' ? trim($data['emoji']) : '🍽️';
+        $data['stock_quantity'] = array_key_exists('stock_quantity', $data) && $data['stock_quantity'] !== null ? (int) $data['stock_quantity'] : null;
 
         return $data;
     }

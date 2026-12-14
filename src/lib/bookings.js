@@ -5,6 +5,7 @@
 import { api } from './api';
 import { getToken } from './token';
 import { auth, syncBookings, purgeBookings, setTakenSeats, q } from './db';
+import { loadFood } from './catalogue';
 
 /** Bumped by every change, so a slow list refresh that started earlier cannot overwrite a newer result. */
 let epoch = 0;
@@ -53,15 +54,15 @@ export const saveFood = (bookingId, map) => change(() => api.put(`/bookings/${bo
 export const applyPromoCode = (bookingId, code) => change(() => api.post(`/bookings/${bookingId}/promo`, { code }));
 export const removePromoCode = (bookingId) => change(() => api.del(`/bookings/${bookingId}/promo`));
 /** Step 3: payment. Resolves { ok, message, booking }; ok=false means the (simulated) payment was declined. */
-export const payBooking = (bookingId, method, outcome) => change(() => api.post(`/bookings/${bookingId}/pay`, { method, outcome }));
+export const payBooking = (bookingId, method, outcome) => change(() => api.post(`/bookings/${bookingId}/pay`, { method, outcome })).then((r) => { if (r?.ok && r?.food_orders?.length) loadFood(); return r; });
 /** Cancel a booking (an unpaid hold is simply released). Resolves { refund, booking }. */
-export const cancelBookingApi = (bookingId, reason) => change(() => api.post(`/bookings/${bookingId}/cancel`, { reason }));
+export const cancelBookingApi = (bookingId, reason) => change(() => api.post(`/bookings/${bookingId}/cancel`, { reason })).then((r) => { if (r?.food_orders?.length) loadFood(); return r; });
 
 /* --------------------------------------------------------------- staff */
 
 /** Box office sale: seats + snacks + immediate payment. food = { food_item_id: quantity }. */
 export const sellAtCounter = ({ showtimeId, seatIds, phone, method, food }) =>
-  change(() => api.post('/counter/sale', { showtime_id: showtimeId, seat_ids: seatIds, guest_phone: phone, method, food }));
+  change(() => api.post('/counter/sale', { showtime_id: showtimeId, seat_ids: seatIds, guest_phone: phone, method, food })).then((r) => { if (r?.food_orders?.length) loadFood(); return r; });
 /** Concession board: move a food order one step (PLACED -> PREPARING -> READY -> COLLECTED). */
 export const setFoodOrderStatus = (orderId, status) => change(() => api.put(`/food-orders/${orderId}/status`, { status }));
 /** Ticket check-in. Resolves the ticket row (the booking is copied into the local tables). */

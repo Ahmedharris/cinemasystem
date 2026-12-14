@@ -90,18 +90,26 @@ export default function AdminFood() {
     { name: 'item_name', label: 'Item name', required: true, full: true },
     { name: 'category', label: 'Category', type: 'select', required: true, options: ['SNACKS', 'MEALS', 'DRINKS', 'DESSERTS', 'COMBOS'].map((c) => ({ value: c, label: titleCase(c) })) },
     { name: 'current_price', label: 'Price (Rs.)', type: 'number', required: true, min: 1 },
+    { name: 'stock_quantity', label: 'Stock quantity', type: 'number', required: true, min: 0, max: 999999 },
     { name: 'description', label: 'Description', type: 'textarea', rows: 2 },
     { name: 'emoji', label: 'Emoji', placeholder: '🍿', hint: 'Shown on the website menu.' },
     { name: 'availability_status', label: 'Availability', type: 'select', noBlank: true, options: [{ value: 'AVAILABLE', label: 'Available' }, { value: 'UNAVAILABLE', label: 'Sold out' }] }
   ];
   // Every change goes to the database through the API (names, prices and sold-out items are checked there), then the menu is reloaded.
-  const body = (f, patch = {}) => ({ item_name: f.item_name, category: f.category, description: f.description || null, emoji: f.emoji || null, current_price: Number(f.current_price), availability_status: f.availability_status, ...patch });
+  const body = (f, patch = {}) => ({
+    item_name: f.item_name, category: f.category, description: f.description || null, emoji: f.emoji || null,
+    current_price: Number(f.current_price),
+    stock_quantity: Number(f.stock_quantity ?? (f.availability_status === 'AVAILABLE' ? 100 : 0)),
+    availability_status: f.availability_status, ...patch
+  });
   const save = async (v) => {
     if (edit.food_item_id) { await api.put(`/food/${edit.food_item_id}`, body(v)); toast.success('Item updated.'); } else { await api.post('/food', body(v)); toast.success('Item added.'); }
     await loadFood();
   };
   const toggle = async (f) => {
-    try { await api.put(`/food/${f.food_item_id}`, body(f, { availability_status: f.availability_status === 'AVAILABLE' ? 'UNAVAILABLE' : 'AVAILABLE' })); await loadFood(); } catch (e) { toast.fail(e); }
+    const nextStatus = f.availability_status === 'AVAILABLE' ? 'UNAVAILABLE' : 'AVAILABLE';
+    const nextStock = nextStatus === 'AVAILABLE' && Number(f.stock_quantity || 0) <= 0 ? 100 : (f.stock_quantity ?? 100);
+    try { await api.put(`/food/${f.food_item_id}`, body(f, { availability_status: nextStatus, stock_quantity: nextStock })); await loadFood(); } catch (e) { toast.fail(e); }
   };
   const del = async (f) => {
     if (!(await confirm({ title: `Delete ${f.item_name}?`, message: 'Items that were ordered before cannot be deleted — mark them as sold out instead.', confirmText: 'Delete', danger: true }))) return;
@@ -111,6 +119,7 @@ export default function AdminFood() {
     { key: 'item', header: 'Item', sort: (f) => f.item_name, cell: (f) => <div className="flex items-center gap-3"><span className="text-2xl">{f.emoji}</span><div><div className="font-semibold">{f.item_name}</div><div className="text-xs text-fg3 line-clamp-1 max-w-xs">{f.description}</div></div></div> },
     { key: 'cat', header: 'Category', sort: (f) => f.category, cell: (f) => titleCase(f.category) },
     { key: 'price', header: 'Price', sort: (f) => f.current_price, cell: (f) => <span className="font-semibold">{money(f.current_price)}</span> },
+    { key: 'stock', header: 'Stock', sort: (f) => f.stock_quantity ?? 100, cell: (f) => f.stock_quantity ?? 100 },
     { key: 'sold', header: 'Units sold', sort: (f) => f.units_sold || 0, cell: (f) => f.units_sold || 0 },
     { key: 'st', header: 'Availability', sort: (f) => f.availability_status, cell: (f) => <button onClick={() => toggle(f)} title="Click to toggle"><StatusBadge status={f.availability_status} label={f.availability_status === 'AVAILABLE' ? 'Available' : 'Sold out'} /></button> },
     { key: 'act', header: '', className: 'text-right', cell: (f) => <div className="flex justify-end gap-1"><button className="btn btn-ghost btn-icon" onClick={() => setEdit(f)}><Pencil size={16} /></button><button className="btn btn-ghost btn-icon text-bad" onClick={() => del(f)}><Trash2 size={16} /></button></div> }
@@ -118,7 +127,7 @@ export default function AdminFood() {
   return (
     <div>
       <PageHeader title="Food & orders" subtitle="Run the concession counter: fulfil pre-orders and manage the menu."
-        actions={tab === 'menu' ? <button className="btn btn-primary" onClick={() => setEdit({ category: 'SNACKS', availability_status: 'AVAILABLE' })}><Plus size={16} /> Add item</button> : null} />
+        actions={tab === 'menu' ? <button className="btn btn-primary" onClick={() => setEdit({ category: 'SNACKS', stock_quantity: 100, availability_status: 'AVAILABLE' })}><Plus size={16} /> Add item</button> : null} />
       <Tabs className="mb-5" value={tab} onChange={setTab} tabs={[{ value: 'orders', label: 'Order board' }, { value: 'menu', label: 'Menu', count: q.food().length }]} />
       {tab === 'orders' ? <Orders /> : (
         <>

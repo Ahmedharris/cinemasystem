@@ -24,7 +24,7 @@ import { clearToken } from './token';
    (see auth.startSession / syncUsers) so the screens that are not connected yet
    (bookings, reports, ...) can still show names. */
 
-const VERSION = 6;
+const VERSION = 7;
 const KEY = `qissa_db_v${VERSION}`;
 const SESSION_KEY = 'qissa_session';
 
@@ -235,8 +235,8 @@ function buildSeed() {
     { promotion_id: 5, promo_code: 'WEEKEND15', description: 'Weekend special: 15% off (paused)', discount_type: 'PERCENT', discount_value: 15, max_discount: 600, min_order_amount: 1200, valid_from: day(-5, 0), valid_to: day(30, 23), usage_limit_total: 100, is_active: 0 }
   ];
 
-  const F = (id, name, category, desc, price, emoji, avail = 'AVAILABLE') =>
-    ({ food_item_id: id, item_name: name, category, description: desc, current_price: price, availability_status: avail, emoji });
+  const F = (id, name, category, desc, price, emoji, avail = 'AVAILABLE', stock = 100) =>
+    ({ food_item_id: id, item_name: name, category, description: desc, current_price: price, stock_quantity: stock, availability_status: avail, emoji });
   db.food_item = [
     F(1, 'Salted Popcorn (Large)', 'SNACKS', 'Freshly popped, lightly salted', 650, '🍿'),
     F(2, 'Caramel Popcorn', 'SNACKS', 'Sweet caramel-coated popcorn', 750, '🍯'),
@@ -247,7 +247,7 @@ function buildSeed() {
     F(7, 'Soft Drink (500ml)', 'DRINKS', 'Chilled cola, lemon-lime or orange', 250, '🥤'),
     F(8, 'Iced Coffee', 'DRINKS', 'Cold brew with milk and ice', 450, '☕'),
     F(9, 'Mineral Water', 'DRINKS', 'Still water, 500ml', 120, '💧'),
-    F(10, 'Chocolate Brownie', 'DESSERTS', 'Warm fudge brownie', 380, '🍫', 'UNAVAILABLE'),
+    F(10, 'Chocolate Brownie', 'DESSERTS', 'Warm fudge brownie', 380, '🍫'),
     F(11, 'Ice Cream Cup', 'DESSERTS', 'Two scoops with toppings', 300, '🍨'),
     F(12, 'Popcorn + 2 Drinks Combo', 'COMBOS', 'Large popcorn with two soft drinks', 1050, '🎬')
   ];
@@ -695,7 +695,9 @@ export function syncBookings(bundle, { replaceAll = false } = {}) {
 export function syncFood({ food }) {
   data.food_item = food.map((f) => ({
     food_item_id: f.food_item_id, item_name: f.item_name, category: f.category, description: f.description || '',
-    emoji: f.emoji || '🍽️', current_price: Number(f.current_price), availability_status: f.availability_status,
+    emoji: f.emoji || '🍽️', current_price: Number(f.current_price),
+    stock_quantity: f.stock_quantity != null ? Number(f.stock_quantity) : (f.availability_status === 'AVAILABLE' ? 100 : 0),
+    availability_status: f.availability_status,
     ...(f.units_sold != null ? { units_sold: Number(f.units_sold) } : {})
   }));
   save();

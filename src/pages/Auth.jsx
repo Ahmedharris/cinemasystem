@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { Eye, EyeOff, Mail, Lock, User, Phone, CheckCircle2, Shield, Briefcase, Ticket as TicketIcon, Users, ArrowLeft } from 'lucide-react';
+import { Eye, EyeOff, Mail, Lock, User, Phone, CheckCircle2, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useUI } from '../context/UIContext';
 import { useDocumentTitle } from '../hooks/useDb';
@@ -30,13 +30,6 @@ function Shell({ title, subtitle, children, footer }) {
   );
 }
 
-const DEMOS = [
-  { email: 'ali.raza@example.com', label: 'Customer', name: 'Ali Raza', icon: Users },
-  { email: 'admin@qissa.pk', label: 'Admin', name: 'System Admin', icon: Shield },
-  { email: 'manager.lahore@qissa.pk', label: 'Manager · Lahore', name: 'Nadia Hussain', icon: Briefcase },
-  { email: 'boxoffice.lahore@qissa.pk', label: 'Box office · Lahore', name: 'Bilal Sheikh', icon: TicketIcon }
-];
-
 export default function Login() {
   useDocumentTitle('Sign in');
   const { login } = useAuth();
@@ -55,13 +48,12 @@ export default function Login() {
     if (from) nav(from, { replace: true, state: { seats: loc.state.seats } });
     else nav(u.role === 'CUSTOMER' ? '/' : '/admin', { replace: true });
   };
-  const submit = async (e, creds) => {
-    if (e) e.preventDefault();
-    const em = creds ? creds.email : email, pw = creds ? creds.password : password;
+  const submit = async (e) => {
+    e.preventDefault();
     setError('');
-    if (!em || !pw) { setError('Enter your email and password.'); return; }
+    if (!email || !password) { setError('Enter your email and password.'); return; }
     setBusy(true);
-    try { go(await login(em, pw)); } catch (err) { setError(err.userMessage || 'Could not sign in.'); setBusy(false); }
+    try { go(await login(email, password)); } catch (err) { setError(err.userMessage || 'Could not sign in.'); setBusy(false); }
   };
 
   return (
@@ -82,18 +74,6 @@ export default function Login() {
         </div>
         <button className="btn btn-primary btn-lg btn-block" disabled={busy}>{busy ? <Spinner /> : null} Sign in</button>
       </form>
-
-      <details className="mt-7 border-y border-line py-4">
-        <summary className="text-sm font-medium text-fg2 cursor-pointer">Demo accounts</summary>
-        <div className="grid sm:grid-cols-2 gap-2 mt-4">
-          {DEMOS.map((d) => (
-            <button key={d.email} type="button" className="flex items-center gap-2.5 rounded-xl border border-line bg-panel2 hover:border-gold/60 p-2.5 text-left transition-colors" onClick={() => submit(null, { email: d.email, password: 'demo1234' })}>
-              <span className="w-8 h-8 rounded-lg bg-gold/12 text-gold flex items-center justify-center shrink-0" style={{ background: 'rgba(245,184,46,.12)' }}><d.icon size={16} /></span>
-              <span className="min-w-0"><span className="block text-sm font-semibold leading-tight">{d.label}</span><span className="block text-[11px] text-fg3 truncate">{d.name}</span></span>
-            </button>
-          ))}
-        </div>
-      </details>
     </Shell>
   );
 }

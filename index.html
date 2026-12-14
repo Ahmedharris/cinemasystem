@@ -8,15 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-    <script>
-      // When opened through Apache XAMPP (not Vite dev server), redirect smoothly to the built production app in dist/
-      if (window.location.port !== '5173' && !window.location.pathname.includes('/dist/')) {
-        if (window.location.protocol.startsWith('http')) {
-          const currentPath = window.location.pathname.replace(/\/index\.html$/, '').replace(/\/$/, '');
-          window.location.replace(currentPath + '/dist/' + window.location.hash);
-        }
-      }
-    </script>
+
   </head>
   <body>
     <div id="root"></div>

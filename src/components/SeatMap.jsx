@@ -13,7 +13,7 @@ export function SeatLegend({ prices }) {
         </span>
       ))}
       <span className="inline-flex items-center gap-2"><span className="seat-legend bg-gold !border-gold" /> Selected</span>
-      <span className="inline-flex items-center gap-2"><span className="seat-legend !bg-[#1a2033] !border-[#1a2033]" /> Taken</span>
+      <span className="inline-flex items-center gap-2"><span className="seat-legend bg-line border-line" /> Taken</span>
       <span className="inline-flex items-center gap-2"><span className="seat-legend !border-dashed !border-[#7c3a4c]" /> Unavailable</span>
     </div>
   );

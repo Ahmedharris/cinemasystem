@@ -3,7 +3,7 @@ import { Wallet, Ticket, CalendarCheck, Gauge, ScanLine, CalendarPlus, ArrowRigh
 import { useDb, useDocumentTitle } from '../../hooks/useDb';
 import { useReport, dayBars } from '../../hooks/useReport';
 import { useAuth } from '../../context/AuthContext';
-import { q, now, parseDT } from '../../lib/db';
+import { now, parseDT } from '../../lib/db';
 import { StatCard, PageHeader, ProgressBar, StatusBadge, Badge } from '../../components/ui/Misc';
 import { BarChart, HBars, Donut } from '../../components/ui/Charts';
 import { money, time24, timeAgo, titleCase } from '../../lib/format';
@@ -17,42 +17,53 @@ const EMPTY = {
 export default function AdminDashboard() {
   useDb();
   useDocumentTitle('Dashboard');
-  const { user, cinemaScope: scope, isAdmin } = useAuth();
-  const { data, offline } = useReport('/reports/dashboard', 30000);
+  const { user, isAdmin } = useAuth();
+  const { data, offline, loading } = useReport('/reports/dashboard', 30000);
   const d = data || EMPTY;
 
   const bars = dayBars(d.revenue_by_day);
   const today = d.revenue_by_day[d.revenue_by_day.length - 1] || { value: 0, tickets: 0 };
   const week = d.revenue_by_day.reduce((a, r) => a + r.value, 0);
   const split = d.payment_split.map((s) => ({ ...s, label: titleCase(s.label) }));
-  const cinemaName = scope && q.cinema(scope) ? q.cinema(scope).cinema_name : null;
+  const canManage = user.role !== 'BOX_OFFICE';
+  const date = now().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
   return (
-    <div className="space-y-6">
-      <PageHeader title={`Welcome back, ${user.role === 'ADMIN' ? user.full_name : user.full_name.split(' ')[0]}`} subtitle={`Here is what is happening ${cinemaName ? `at ${cinemaName}` : 'across all cinemas'} today.`}
-        actions={<><Link to="/admin/counter" className="btn btn-primary"><Ticket size={16} /> New counter sale</Link><Link to="/admin/checkin" className="btn btn-secondary"><ScanLine size={16} /> Check-in</Link>{user.role !== 'BOX_OFFICE' && <Link to="/admin/showtimes" className="btn btn-outline"><CalendarPlus size={16} /> Schedule show</Link>}</>} />
+    <div className="space-y-5">
+      <PageHeader title="Daily overview" subtitle={date}
+        actions={<>
+          {canManage && <Link to="/admin/showtimes" className="btn btn-secondary"><CalendarPlus size={16} /> Schedule show</Link>}
+          <Link to="/admin/checkin" className="btn btn-secondary"><ScanLine size={16} /> Check-in</Link>
+          <Link to="/admin/counter" className="btn btn-primary"><Ticket size={16} /> Counter sale</Link>
+        </>} />
 
-      {offline && <div className="flex items-center gap-2 rounded-lg border border-bad/40 bg-bad/10 px-4 py-3 text-sm text-bad"><WifiOff size={16} /> Cannot reach the server, so the figures cannot be loaded. Start the backend (<code>php artisan serve</code>) and reload.</div>}
+      {offline && <div role="alert" className="flex items-center gap-2 rounded-lg border border-warn/30 bg-warn/10 px-4 py-3 text-sm text-warn"><WifiOff size={16} /> {data ? 'Showing the last available figures.' : 'Dashboard figures are unavailable.'} Reconnecting automatically.</div>}
+      {loading && <p role="status" className="text-fg2 py-10 text-center">Loading dashboard…</p>}
+      {data && <>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard icon={Wallet} label="Revenue today" value={money(today.value)} hint={`${money(week)} in the last 7 days`} />
-        <StatCard icon={Ticket} label="Tickets sold today" value={today.tickets} hint="Web and counter sales" tone="info" />
-        <StatCard icon={CalendarCheck} label="Upcoming bookings" value={d.upcoming_bookings} hint="Confirmed, show not yet started" tone="ok" />
-        <StatCard icon={Gauge} label="Avg occupancy (48h)" value={`${d.avg_occupancy_48h}%`} hint="Upcoming shows on sale" tone="warn" />
+      <div className="card metrics">
+        <StatCard grouped icon={Wallet} label="Net revenue" value={money(today.value)} hint="Today, after refunds" />
+        <StatCard grouped icon={Ticket} label="Tickets sold" value={today.tickets} hint="Today, online and counter" />
+        <StatCard grouped icon={CalendarCheck} label="Upcoming bookings" value={d.upcoming_bookings} hint="Confirmed bookings" />
+        <StatCard grouped icon={Gauge} label="Average occupancy" value={`${d.avg_occupancy_48h}%`} hint="Next 48 hours" />
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-3">
-        <div className="card card-pad xl:col-span-2">
-          <div className="flex items-center justify-between mb-5"><h3 className="font-semibold">Net revenue — last 7 days</h3><Link to="/admin/reports" className="text-xs text-gold font-semibold">Full report <ArrowRight size={12} className="inline" /></Link></div>
-          {bars.length ? <BarChart data={bars} format={(v) => (v >= 1000 ? `${Math.round(v / 100) / 10}k` : v)} /> : <p className="text-sm text-fg3 py-10 text-center">{offline ? 'Not available offline.' : 'Loading…'}</p>}
+      <div className="grid gap-5 md:grid-cols-[minmax(0,1.8fr)_minmax(17rem,1fr)]">
+        <div className="card card-pad">
+          <div className="flex items-center justify-between mb-2">
+            <h3 className="font-semibold">Net revenue</h3>
+            {canManage && <Link to="/admin/reports" className="text-xs text-gold font-semibold">Full report <ArrowRight size={12} className="inline" /></Link>}
+          </div>
+          <p className="text-fg3 text-xs mb-6"><strong className="text-fg text-lg mr-2 tracking-tight">{money(week)}</strong> Last 7 days</p>
+          <BarChart data={bars} height={168} format={(v) => (Math.abs(v) >= 1000 ? `${Math.round(v / 100) / 10}k` : v)} />
         </div>
         <div className="card card-pad">
           <h3 className="font-semibold mb-5">Payment methods <span className="text-fg3 font-normal text-xs">· 30 days</span></h3>
-          <Donut data={split} centerLabel="Methods" centerValue={split.length} size={150} thickness={20} />
+          {split.length ? <Donut data={split} centerLabel="Methods" centerValue={split.length} size={132} thickness={15} /> : <p className="text-sm text-fg3 py-10 text-center">No payments in this period.</p>}
         </div>
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-3">
+      <div className="grid gap-5 xl:grid-cols-3">
         <div className="card card-pad">
           <h3 className="font-semibold mb-5">Top movies <span className="text-fg3 font-normal text-xs">· tickets, 30 days</span></h3>
           <HBars data={d.top_movies} format={(v) => `${v} tickets`} />
@@ -85,7 +96,7 @@ export default function AdminDashboard() {
       </div>
 
       <div className="card overflow-hidden">
-        <div className="p-5 flex items-center justify-between border-b border-line"><h3 className="font-semibold">Today's shows</h3><Link to="/admin/showtimes" className="text-xs text-gold font-semibold">Manage showtimes</Link></div>
+        <div className="p-5 flex items-center justify-between border-b border-line"><h3 className="font-semibold">Today's shows</h3>{canManage && <Link to="/admin/showtimes" className="text-xs text-gold font-semibold">Manage showtimes</Link>}</div>
         <div className="tbl-wrap">
           <table className="tbl">
             <thead><tr><th>Time</th><th>Movie</th><th>Cinema · Screen</th><th>Occupancy</th><th>Seats</th><th>Status</th></tr></thead>
@@ -108,6 +119,7 @@ export default function AdminDashboard() {
           </table>
         </div>
       </div>
+      </>}
     </div>
   );
 }

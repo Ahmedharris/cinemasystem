@@ -156,7 +156,7 @@ export default function Checkout() {
                     <Field label="CVV" error={errors.cvv}><input className={`input font-mono ${errors.cvv ? 'input-error' : ''}`} type="password" inputMode="numeric" maxLength={4} placeholder="•••" value={card.cvv} onChange={(e) => setCard({ ...card, cvv: e.target.value.replace(/\D/g, '') })} autoComplete="cc-csc" /></Field>
                   </div>
                 </div>
-                <div className="hidden md:flex rounded-2xl p-5 flex-col justify-between aspect-[1.6] self-start bg-gradient-to-br from-indigo-600 via-purple-700 to-fuchsia-700 shadow-xl">
+                <div className="hidden md:flex rounded-xl p-5 flex-col justify-between aspect-[1.6] self-start bg-panel3 border border-line2">
                   <div className="flex justify-between items-center text-xs font-bold tracking-widest opacity-90"><span>QISSA Pay</span><span>{brand}</span></div>
                   <div className="font-mono text-[15px] tracking-wider whitespace-nowrap">{card.number || '•••• •••• •••• ••••'}</div>
                   <div className="flex justify-between text-[11px] uppercase opacity-90"><span className="truncate max-w-[9rem]">{card.name || 'Card holder'}</span><span>{card.exp || 'MM/YY'}</span></div>

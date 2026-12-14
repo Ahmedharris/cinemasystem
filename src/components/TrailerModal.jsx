@@ -18,7 +18,7 @@ export default function TrailerModal({ movie, onClose }) {
   if (!movie) return null;
   const mm = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   return (
-    <Modal open onClose={onClose} size="lg" title={`${movie.title} — Official trailer`}>
+    <Modal open onClose={onClose} size="lg" title={`${movie.title} — Preview`}>
       <div className="relative aspect-video rounded-xl overflow-hidden border border-line bg-black">
         <Backdrop movie={movie} />
         <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-black/40" />
@@ -28,7 +28,7 @@ export default function TrailerModal({ movie, onClose }) {
           <button className="mt-5 w-16 h-16 rounded-full bg-gold/95 text-[#17110a] flex items-center justify-center shadow-xl hover:scale-105 transition-transform" onClick={() => setPlaying(!playing)} aria-label={playing ? 'Pause' : 'Play'}>
             {playing ? <Pause size={28} /> : <Play size={28} className="ml-1" />}
           </button>
-          <div className="mt-4 text-xs text-white/60">Demo preview — the real trailer will stream from <span className="font-mono">{movie.trailer_url.replace('https://', '')}</span></div>
+          <div className="mt-4 text-xs text-white/80">Demo preview · Trailer video unavailable</div>
         </div>
         <div className="absolute inset-x-0 bottom-0 p-4 flex items-center gap-3 text-xs">
           <span>{mm(pos)}</span>

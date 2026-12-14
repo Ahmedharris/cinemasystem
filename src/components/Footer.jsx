@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Mail, Phone, MapPin, RotateCcw, Instagram, Facebook } from 'lucide-react';
 import { Logo } from './Navbar';
-import { AppStoreButtons } from './AppDownload';
 import { q, resetDemoData } from '../lib/db';
 import { useUI } from '../context/UIContext';
 import { useDb } from '../hooks/useDb';
@@ -19,8 +18,8 @@ export default function Footer() {
     <footer className="border-t border-line bg-panel mt-16 no-print">
       <div className="container-x py-12 grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
         <div>
-          <Logo alwaysShowTagline />
-          <p className="text-sm text-fg2 mt-4 leading-relaxed">Book the best seats, pre-order snacks and skip the queue. Real-time seat selection across all QISSA cinemas.</p>
+          <Logo />
+          <p className="text-sm text-fg2 mt-4">Every story matters.</p>
           <div className="mt-5 space-y-2 text-sm text-fg2">
             <div className="text-xs font-semibold uppercase tracking-wider text-fg3">Follow us</div>
             <a
@@ -72,18 +71,9 @@ export default function Footer() {
         </div>
       </div>
       <div className="border-t border-line">
-        <div className="container-x py-5 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="text-sm font-semibold">Download our app</div>
-            <div className="text-xs text-fg3 mt-0.5">Book tickets faster and access offline QR passes on iOS &amp; Android.</div>
-          </div>
-          <AppStoreButtons compact />
-        </div>
-      </div>
-      <div className="border-t border-line">
         <div className="container-x py-5 flex flex-wrap items-center justify-between gap-3 text-xs text-fg3">
-          <span>© {new Date().getFullYear()} QISSA — Every Story Matters. Cinema Management & Online Ticket Booking System — front-end prototype.</span>
-          <button className="inline-flex items-center gap-1.5 hover:text-fg" onClick={reset}><RotateCcw size={13} /> Reset demo data</button>
+          <span>© {new Date().getFullYear()} QISSA Cinemas</span>
+          <button className="inline-flex items-center gap-1.5 hover:text-fg" onClick={reset}><RotateCcw size={13} /> Reset browser data</button>
         </div>
       </div>
     </footer>

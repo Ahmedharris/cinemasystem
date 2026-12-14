@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { ScanLine, CheckCircle2, XCircle, Keyboard, Users, WifiOff } from 'lucide-react';
+import { ScanLine, CheckCircle2, XCircle, Users, WifiOff } from 'lucide-react';
 import { useDb, useDocumentTitle } from '../../hooks/useDb';
 import { useAuth } from '../../context/AuthContext';
 import { table, lookupTicket, fmtD, now, parseDT } from '../../lib/db';
@@ -54,16 +54,16 @@ export default function AdminCheckIn() {
     <div>
       <PageHeader title="Ticket check-in" subtitle="Scan the QR code or type the 16-character ticket code. Each ticket can be used once, on the day of the show." />
       {offline && <div className="mb-4 flex items-center gap-2 rounded-lg border border-bad/40 bg-bad/10 px-4 py-3 text-sm text-bad"><WifiOff size={16} /> Cannot reach the server, so tickets cannot be checked in. Start the backend (<code>php artisan serve</code>) and reload.</div>}
-      <div className="grid gap-6 lg:grid-cols-[1fr_24rem] items-start">
-        <div className="space-y-6">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem] items-start">
+        <div className="space-y-6 min-w-0">
           <div className="card card-pad">
-            <div className="grid sm:grid-cols-[11rem_1fr] gap-6 items-center">
-              <div className="scan-box mx-auto w-44 h-44 rounded-2xl border-2 border-dashed border-gold/50 bg-panel2 flex items-center justify-center text-gold/60"><ScanLine size={64} /></div>
-              <div>
-                <label className="label flex items-center gap-2"><Keyboard size={14} /> Ticket code</label>
-                <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="flex gap-2">
-                  <input ref={inputRef} autoFocus className="input font-mono tracking-[.2em] uppercase text-lg" placeholder="XXXX XXXX XXXX XXXX" value={code} onChange={(e) => { setCode(e.target.value); setResult(null); }} maxLength={19} />
-                  <button className="btn btn-primary btn-lg" disabled={busy}>Check in</button>
+            <div className="grid sm:grid-cols-[3rem_minmax(0,1fr)] gap-4 items-center">
+              <ScanLine size={38} strokeWidth={1.5} className="hidden sm:block text-gold" />
+              <div className="min-w-0">
+                <label htmlFor="ticket-code" className="label">Ticket code</label>
+                <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="flex flex-col sm:flex-row gap-2">
+                  <input id="ticket-code" ref={inputRef} autoFocus className="input min-w-0 font-mono tracking-wider uppercase text-base" placeholder="XXXX XXXX XXXX XXXX" value={code} onChange={(e) => { setCode(e.target.value); setResult(null); }} maxLength={19} />
+                  <button className="btn btn-primary btn-lg" disabled={busy || !code.trim()}>{busy ? 'Checking…' : 'Check in'}</button>
                 </form>
                 <p className="field-hint">With a USB/camera scanner, simply focus this field and scan.</p>
                 {preview && !result && (
@@ -89,7 +89,7 @@ export default function AdminCheckIn() {
             </div>
           )}
 
-          <div className="card overflow-hidden">
+          <div className="card overflow-x-auto">
             <div className="p-5 border-b border-line flex items-center gap-2"><Users size={18} className="text-gold" /><h3 className="font-semibold">Today's admissions by show</h3></div>
             <table className="tbl"><thead><tr><th>Time</th><th>Movie</th><th>Screen</th><th>Checked in</th></tr></thead><tbody>
               {byShow.map((s) => (<tr key={s.show.showtime_id}><td className="font-display font-bold">{time24(s.show.start_time)}</td><td>{s.movie.title}</td><td className="text-fg2">{s.screen.screen_name}</td>
@@ -105,8 +105,8 @@ export default function AdminCheckIn() {
             <div className="card card-pad text-center"><div className="text-3xl font-display font-bold text-gold">{valid.length}</div><div className="text-xs text-fg3 mt-1">Still to arrive</div></div>
           </div>
           <div className="card card-pad">
-            <h3 className="font-semibold mb-1">Demo: simulate a scan</h3>
-            <p className="text-xs text-fg3 mb-3">Valid tickets for today's shows — click to scan.</p>
+            <h3 className="font-semibold mb-1">Manual check-in</h3>
+            <p className="text-xs text-fg3 mb-3">Select a ticket to mark it as used.</p>
             <ul className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
               {valid.filter((i) => parseDT(i.show.end_time) > now()).slice(0, 14).map((i) => (
                 <li key={i.ticket.ticket_id}><button className="w-full text-left rounded-lg border border-line hover:border-gold/60 bg-panel2 px-3 py-2 text-sm flex justify-between gap-2" onClick={() => submit(i.ticket.ticket_code)}>

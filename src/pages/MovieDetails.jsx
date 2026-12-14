@@ -114,22 +114,22 @@ export default function MovieDetails() {
         <Backdrop movie={movie} className="opacity-60" />
         <div className="absolute inset-0 bg-gradient-to-r from-ink via-ink/90 to-ink/40" />
         <div className="absolute inset-0 bg-gradient-to-t from-ink via-transparent to-transparent" />
-        <div className="container-x relative py-10 sm:py-14 grid gap-8 md:grid-cols-[15rem_1fr] items-center">
-          <Poster movie={movie} className="w-48 md:w-full mx-auto shadow-2xl ring-1 ring-white/10" />
+        <div className="container-x relative py-10 sm:py-14 grid gap-8 lg:gap-12 md:grid-cols-[14rem_1fr] items-center">
+          <Poster movie={movie} className="hidden md:block w-full mx-auto ring-1 ring-white/10" />
           <div>
             <div className="flex flex-wrap items-center gap-2 mb-3">
               {soon ? <Badge tone="gold">Coming soon</Badge> : <Badge tone="ok">Now showing</Badge>}
-              <Badge tone="muted">{movie.content_rating}</Badge>
-              {genres.map((g) => <Badge key={g.genre_id} tone="muted">{g.genre_name}</Badge>)}
+              <span className="age-rating">{movie.content_rating}</span>
+              <span className="ml-2 text-sm text-fg2">{genres.map((g) => g.genre_name).join(' / ')}</span>
             </div>
-            <h1 className="text-4xl sm:text-5xl font-bold">{movie.title}</h1>
+            <h1 className="font-cinema uppercase text-5xl sm:text-7xl tracking-tight font-bold">{movie.title}</h1>
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 mt-4 text-sm text-fg2">
               {r.count > 0 && <span className="flex items-center gap-2"><Stars value={r.avg} /> <b className="text-fg">{r.avg.toFixed(1)}</b> <span className="text-fg3">({r.count} reviews)</span></span>}
               <span className="flex items-center gap-1.5"><Clock size={15} /> {fmtDuration(movie.duration_minutes)}</span>
               <span className="flex items-center gap-1.5"><Languages size={15} /> {movie.language}</span>
               <span className="flex items-center gap-1.5"><Calendar size={15} /> {dateMed(movie.release_date)}</span>
             </div>
-            <p className="mt-5 text-fg2 max-w-2xl leading-relaxed">{movie.synopsis}</p>
+            <p className="mt-5 text-fg2 max-w-2xl text-[.95rem] leading-relaxed">{movie.synopsis}</p>
             <div className="flex flex-wrap gap-3 mt-7">
               {!soon && <a href="#showtimes" className="btn btn-primary btn-lg" onClick={(e) => { e.preventDefault(); document.getElementById('showtimes')?.scrollIntoView({ behavior: 'smooth' }); }}>Book tickets</a>}
               <button className="btn btn-outline btn-lg" onClick={() => setTrailer(movie)}><Play size={18} /> Trailer</button>

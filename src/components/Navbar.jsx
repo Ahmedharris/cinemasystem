@@ -1,27 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Clapperboard, Search, Menu, X, LogOut, User, Ticket, LayoutDashboard, ChevronDown } from 'lucide-react';
+import { Search, Menu, X, LogOut, User, Ticket, LayoutDashboard, ChevronDown } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { Avatar } from './ui/Misc';
 import { useUI } from '../context/UIContext';
 
-export function Logo({ className = '', showTagline = true, alwaysShowTagline = false }) {
+export function Logo({ className = '' }) {
   return (
-    <Link to="/" className={`flex items-center gap-2.5 shrink-0 ${className}`}>
-      <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-gold to-orange-500 text-[#17110a] flex items-center justify-center shadow-lg shadow-gold/20 shrink-0"><Clapperboard size={20} strokeWidth={2.4} /></span>
-      <span className="flex items-baseline gap-2 min-w-0">
-        <span className="font-display font-bold text-xl tracking-wide">QIS<span className="text-gold">SA</span></span>
-        {showTagline && (
-          <span className={`${alwaysShowTagline ? 'inline' : 'hidden sm:inline'} text-[11px] xl:text-xs font-medium text-fg2 whitespace-nowrap`}>
-            — Every Story Matters.
-          </span>
-        )}
-      </span>
+    <Link to="/" aria-label="QISSA home" className={`wordmark ${className}`}>
+      <svg aria-hidden="true" viewBox="0 0 36 36" width="36" height="36">
+        <circle cx="17" cy="17" r="12" stroke="currentColor" strokeWidth="7" fill="none" />
+        <path d="M16 17h9l11 17h-9z" fill="currentColor" />
+      </svg>
+      ISSA
     </Link>
   );
 }
 
 const LINKS = [
+  { to: '/', label: 'Home' },
   { to: '/movies', label: 'Movies' },
   { to: '/cinemas', label: 'Cinemas' },
   { to: '/offers', label: 'Offers' },
@@ -39,7 +36,7 @@ export default function Navbar() {
   const [query, setQuery] = useState('');
   const ref = useRef(null);
 
-  useEffect(() => { setOpen(false); setMenu(false); }, [loc.pathname]);
+  useEffect(() => { setOpen(false); setMenu(false); }, [loc.key]);
   useEffect(() => {
     const h = (e) => { if (ref.current && !ref.current.contains(e.target)) setMenu(false); };
     document.addEventListener('mousedown', h);
@@ -49,19 +46,19 @@ export default function Navbar() {
   const search = (e) => { e.preventDefault(); nav(`/movies${query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ''}`); setQuery(''); setOpen(false); };
   const doLogout = () => { logout(); toast.info('You have been signed out.'); nav('/'); };
 
-  const linkCls = ({ isActive }) => `px-3 py-2 rounded-lg text-sm font-semibold transition-colors ${isActive ? 'text-gold bg-gold/10' : 'text-fg2 hover:text-fg hover:bg-panel2'}`;
+  const linkCls = ({ isActive }) => `py-2 text-sm font-medium transition-colors ${isActive ? 'text-fg' : 'text-fg2 hover:text-fg'}`;
 
   return (
-    <header className="sticky top-0 z-50 glass border-b border-line no-print">
-      <div className="container-x h-16 flex items-center gap-4">
+    <header className="site-header sticky top-0 z-50 bg-ink border-b border-line no-print">
+      <div className="container-x h-16 sm:h-18 flex items-center gap-3">
         <Logo />
-        <nav className="hidden lg:flex items-center gap-1 ml-3 xl:ml-6">
+        <nav aria-label="Main" className="hidden lg:flex items-center gap-5 xl:gap-8 ml-6 xl:ml-12 h-full">
           {LINKS.map((l) => <NavLink key={l.to} to={l.to} className={linkCls}>{l.label}</NavLink>)}
         </nav>
         <div className="flex-1" />
         <form onSubmit={search} className="relative hidden md:block">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg3" />
-          <input className="input input-sm pl-9 w-40 xl:w-52 focus:w-64 xl:focus:w-72 transition-all" placeholder="Search movies…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search movies" />
+          <input className="input input-sm pl-9 w-40 xl:w-52" placeholder="Search movies" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search movies" />
         </form>
         {user ? (
           <div className="relative" ref={ref}>
@@ -85,19 +82,19 @@ export default function Navbar() {
             )}
           </div>
         ) : (
-          <div className="hidden sm:flex items-center gap-2">
-            <Link to="/login" className="btn btn-ghost btn-sm">Sign in</Link>
-            <Link to="/register" className="btn btn-primary btn-sm">Sign up</Link>
+          <div className="flex items-center gap-2">
+            <Link to="/login" className="btn btn-primary btn-sm"><User size={15} />Sign in</Link>
+            <Link to="/register" className="hidden xl:inline-flex text-sm font-medium px-2 hover:text-gold">Sign up</Link>
           </div>
         )}
-        <button className="lg:hidden btn btn-ghost btn-icon" onClick={() => setOpen(!open)} aria-label="Menu">{open ? <X size={22} /> : <Menu size={22} />}</button>
+        <button className="lg:hidden btn btn-ghost btn-icon" onClick={() => setOpen(!open)} aria-label="Menu" aria-expanded={open}>{open ? <X size={22} /> : <Menu size={22} />}</button>
       </div>
       {open && (
-        <div className="lg:hidden border-t border-line bg-panel fade-up">
+        <div className="lg:hidden absolute w-full max-h-[80dvh] overflow-auto border-y border-line bg-panel">
           <div className="container-x py-4 space-y-1">
             <form onSubmit={search} className="relative mb-3">
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-fg3" />
-              <input className="input pl-9" placeholder="Search movies…" value={query} onChange={(e) => setQuery(e.target.value)} />
+              <input className="input pl-9" aria-label="Search movies" placeholder="Search movies…" value={query} onChange={(e) => setQuery(e.target.value)} />
             </form>
             {LINKS.map((l) => <NavLink key={l.to} to={l.to} className={({ isActive }) => `block ${linkCls({ isActive })}`}>{l.label}</NavLink>)}
             {!user && (

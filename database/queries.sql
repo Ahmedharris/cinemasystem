@@ -31,7 +31,7 @@
      Module 7  Payments ledger             payments, refunds, totals                    queries 7.01 - 7.03
      Module 8  Food menu and orders        menu, kitchen board                          queries 8.01 - 8.09
      Module 9  Dashboard and reports       aggregate reports                            queries 9.01 - 9.17
-     Seeders   demo data                   S.01 - S.19
+     Seeders   demo data                   S.01 - S.26
    ========================================================================================================== */
 
 /* ==========================================================================================================
@@ -1113,8 +1113,8 @@ SELECT p.promotion_id, p.promo_code, COUNT(b.booking_id) AS uses, COALESCE(SUM(b
 
 /* ==========================================================================================================
    SEEDERS - the queries that fill an empty database with demo data  (php artisan db:seed)
-   Files: backend/database/seeders/*.php. They only use INSERT ... ON DUPLICATE KEY UPDATE / INSERT IGNORE,
-   so running them twice does not create duplicates. The values come from PHP arrays; only the SQL is listed here.
+   Files: backend/database/seeders/*.php. The default seeders can overwrite existing screens and movies.
+   Use DemoDataSeeder (S.20 onwards) for the additive local import. Values are supplied by PHP.
    ========================================================================================================== */
 
 /* ---------------------------------------------------------------- UsersSeeder (module 1) */
@@ -1192,7 +1192,8 @@ VALUES (?, ?, ?, ?, ?, ?, ?);
 UPDATE food_item SET emoji = ? WHERE food_item_id = ? AND emoji IS NULL;
 
 /* ---------------------------------------------------------------- HistorySeeder (module 9: a month of sample sales) */
-/* Runs only while the booking table is empty. It reads the data below and then writes thousands of rows
+/* The default run requires an empty booking table. DemoDataSeeder uses S.24 instead of S.14 and
+   restricts sales to new screens. Both read the data below and write thousands of rows
    with multi-row INSERTs (300 rows per statement) inside one transaction. */
 
 -- [S.14] guard: only seed an empty booking table
@@ -1205,12 +1206,16 @@ SELECT user_id, role, cinema_id FROM user_account
  ORDER BY role = 'BOX_OFFICE' DESC, user_id;
 
 -- [S.16] promotions, food, seats and prices to build realistic bookings from
-SELECT promotion_id, discount_type, discount_value, max_discount, min_order_amount FROM promotion WHERE is_active = 1 ORDER BY promotion_id LIMIT 4;
+SELECT p.promotion_id, p.discount_type, p.discount_value, p.max_discount, p.min_order_amount,
+       p.valid_from, p.valid_to, p.usage_limit_total,
+       (SELECT COUNT(*) FROM booking b WHERE b.promotion_id = p.promotion_id
+          AND b.booking_status IN ('PENDING', 'CONFIRMED')) AS uses_count
+  FROM promotion p WHERE p.is_active = 1 ORDER BY p.promotion_id LIMIT 4;
 SELECT food_item_id, current_price FROM food_item WHERE availability_status = 'AVAILABLE' ORDER BY food_item_id;
 SELECT seat_id, screen_id, seat_category_id FROM seat WHERE seat_status = 'ACTIVE' ORDER BY seat_id;
 SELECT showtime_id, seat_category_id, price FROM showtime_price;
 
--- [S.17] the shows of the last 30 days and the next 24 hours
+-- [S.17] the shows of the last 30 days and the next 24 hours (7 days for the additive import)
 SELECT s.showtime_id, s.screen_id, s.start_time, s.end_time, sc.cinema_id
   FROM showtime s JOIN screen sc ON sc.screen_id = s.screen_id
  WHERE s.show_status IN ('ON_SALE', 'COMPLETED') AND s.start_time >= ? AND s.start_time <= ?
@@ -1222,3 +1227,47 @@ SELECT COALESCE(MAX(booking_id), 0) + 1 AS n FROM booking;
 
 -- [S.19] the generated rows, 300 per statement: INSERT INTO <table> (<columns>) VALUES (...), (...), ...
 --        tables: booking, booking_seat, ticket, payment, food_order, order_detail (same columns as queries 6.12 - 6.43)
+
+/* ---------------------------------------------------------------- DemoDataSeeder (local or testing only)
+   php artisan db:seed --class=DemoDataSeeder. S.20 - S.26 run in one transaction. */
+
+-- [S.20] stop if this import is recorded; otherwise get the branches and films eligible for scheduling
+SELECT audit_id FROM audit_log WHERE entity_name = 'DemoDataSeeder' AND entity_id = 'v1' AND action = 'SEED' LIMIT 1;
+SELECT cinema_id, city FROM cinema WHERE cinema_status = 'ACTIVE' ORDER BY cinema_id;
+SELECT movie_id, duration_minutes, language, release_date FROM movie WHERE movie_status = 'NOW_SHOWING' ORDER BY movie_id;
+
+-- [S.21] only call FoodSeeder (S.12-S.13) / PromotionsSeeder (S.11) if the corresponding table is empty
+SELECT 1 FROM food_item LIMIT 1;
+SELECT 1 FROM promotion LIMIT 1;
+
+-- [S.22] original demo customers and new reporting accounts (customers + box office)
+SELECT user_id FROM user_account WHERE role = 'CUSTOMER' AND account_status = 'ACTIVE'
+   AND email IN ('ali.raza@example.com','sara.khan@example.com','hamza.ahmed@example.com',
+                 'ayesha.malik@example.com','usman.tariq@example.com') ORDER BY user_id;
+INSERT INTO user_account (full_name, email, role, cinema_id, password_hash, created_at)
+VALUES (?, ?, ?, ?, ?, DATE_SUB(NOW(), INTERVAL 90 DAY));
+
+-- [S.23] new halls and seats only; schedule released movies with the standard scheduler (module 4)
+INSERT INTO screen (cinema_id, screen_name, screen_type, rows_count, columns_count, total_seats)
+VALUES (?, ?, ?, ?, ?, ?);
+INSERT INTO seat (screen_id, seat_category_id, row_label, seat_number) VALUES (?, ?, ?, ?);
+
+-- [S.24] abort if these halls already have sales. S.16-S.19 then generate sales only for these screen IDs.
+SELECT 1 FROM booking b JOIN showtime s ON s.showtime_id = b.showtime_id
+ WHERE s.screen_id IN (?, ?, ?, ?, ?, ?) LIMIT 1;
+
+-- [S.25] up to three reviews per movie, only from customers who used tickets and have not already reviewed it
+SELECT s.movie_id, b.user_id, MIN(s.end_time) AS watched_at
+  FROM booking b JOIN showtime s ON s.showtime_id = b.showtime_id
+  JOIN booking_seat bs ON bs.booking_id = b.booking_id
+  JOIN ticket t ON t.booking_seat_id = bs.booking_seat_id
+  LEFT JOIN movie_review r ON r.movie_id = s.movie_id AND r.user_id = b.user_id
+ WHERE s.screen_id IN (?, ?, ?, ?, ?, ?) AND s.end_time < DATE_SUB(NOW(), INTERVAL 1 HOUR)
+   AND b.booking_status = 'CONFIRMED' AND b.user_id IS NOT NULL
+   AND t.ticket_status = 'USED' AND r.review_id IS NULL
+ GROUP BY s.movie_id, b.user_id ORDER BY s.movie_id, watched_at, b.user_id;
+INSERT INTO movie_review (movie_id, user_id, rating, review_text, created_at)
+VALUES (?, ?, ?, ?, DATE_ADD(?, INTERVAL 1 HOUR));
+
+-- [S.26] record the new screen IDs, show count and sample booking prefix for the next run
+INSERT INTO audit_log (action, entity_name, entity_id, new_value) VALUES ('SEED', 'DemoDataSeeder', 'v1', ?);

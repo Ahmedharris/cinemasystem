@@ -7,6 +7,7 @@ import { useHold } from '../hooks/useHold';
 import { useDocumentTitle } from '../hooks/useDb';
 import { useUI } from '../context/UIContext';
 import Stepper from '../components/Stepper';
+import MenuIcon from '../components/MenuIcon';
 import OrderSummary from '../components/OrderSummary';
 import { titleCase, money } from '../lib/format';
 
@@ -54,11 +55,11 @@ export default function FoodSelection() {
               const off = f.availability_status !== 'AVAILABLE';
               return (
                 <div key={f.food_item_id} className={`card p-4 flex gap-4 ${off ? 'opacity-50' : n ? 'border-gold/60' : ''}`}>
-                  <div className="w-16 h-16 rounded-2xl bg-panel2 border border-line flex items-center justify-center text-3xl shrink-0">{f.emoji}</div>
+                  <MenuIcon category={f.category} />
                   <div className="flex-1 min-w-0 flex flex-col">
                     <div className="font-semibold leading-snug">{f.item_name}</div>
                     <div className="text-xs text-fg2 mt-0.5 line-clamp-2">{f.description}</div>
-                    <div className="flex items-center justify-between mt-auto pt-3">
+                    <div className="flex flex-wrap items-center gap-2 justify-between mt-auto pt-3">
                       <span className="font-bold text-gold">{money(f.current_price)}</span>
                       {off ? <span className="badge badge-bad">Sold out</span> : n === 0 ? (
                         <button className="btn btn-secondary btn-sm" onClick={() => change(f.food_item_id, 1)}><Plus size={14} /> Add</button>

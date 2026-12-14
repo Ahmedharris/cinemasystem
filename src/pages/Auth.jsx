@@ -7,28 +7,18 @@ import { useDocumentTitle } from '../hooks/useDb';
 import { Logo } from '../components/Navbar';
 import { Field } from '../components/ui/Form';
 import { Spinner } from '../components/ui/Misc';
-import Poster from '../components/Poster';
-import { q } from '../lib/db';
 import { api, fieldErrors } from '../lib/api';
 
 function Shell({ title, subtitle, children, footer }) {
-  const movies = q.movies().filter((m) => m.movie_status === 'NOW_SHOWING').slice(0, 6);
   return (
     <div className="min-h-screen grid lg:grid-cols-2">
-      <div className="hidden lg:flex relative overflow-hidden flex-col justify-between p-12 bg-gradient-to-br from-[#1c1608] via-panel to-ink border-r border-line">
-        <div className="hero-glow" />
-        <Logo className="relative" alwaysShowTagline />
-        <div className="relative">
-          <div className="grid grid-cols-3 gap-3 -rotate-6 scale-105 opacity-90 mb-12 w-[88%]">
-            {movies.map((m) => <Poster key={m.movie_id} movie={m} showTitle={false} className="!rounded-xl shadow-2xl" />)}
-          </div>
-          <h2 className="text-4xl font-bold leading-tight">Your seat is waiting.</h2>
-          <p className="text-fg2 mt-3 max-w-sm">Pick your seats, pre-order snacks and walk straight in with a QR ticket.</p>
-        </div>
-        <div className="relative text-xs text-fg3">© QISSA — Every Story Matters. · Cinema Management & Online Ticket Booking</div>
+      <div className="auth-still hidden lg:flex flex-col justify-between p-14">
+        <Logo />
+        <h2 className="font-cinema text-7xl uppercase leading-none">Every story<br />matters.</h2>
       </div>
       <div className="flex flex-col justify-center px-5 py-10 sm:px-12">
-        <div className="w-full max-w-md mx-auto">
+        <div className="w-full max-w-[25rem] mx-auto">
+          <div className="lg:hidden mb-10"><Logo /></div>
           <Link to="/" className="inline-flex items-center gap-2 text-sm text-fg2 hover:text-gold mb-8"><ArrowLeft size={15} /> Back to site</Link>
           <h1 className="text-3xl font-bold">{title}</h1>
           <p className="text-fg2 mt-2 mb-8">{subtitle}</p>
@@ -93,9 +83,9 @@ export default function Login() {
         <button className="btn btn-primary btn-lg btn-block" disabled={busy}>{busy ? <Spinner /> : null} Sign in</button>
       </form>
 
-      <div className="mt-8 rounded-2xl border border-dashed border-line2 p-4 bg-panel/60">
-        <div className="text-xs font-bold text-fg2 uppercase tracking-wider mb-3">Demo accounts <span className="text-fg3 normal-case font-medium">· password: demo1234</span></div>
-        <div className="grid grid-cols-2 gap-2">
+      <details className="mt-7 border-y border-line py-4">
+        <summary className="text-sm font-medium text-fg2 cursor-pointer">Demo accounts</summary>
+        <div className="grid sm:grid-cols-2 gap-2 mt-4">
           {DEMOS.map((d) => (
             <button key={d.email} type="button" className="flex items-center gap-2.5 rounded-xl border border-line bg-panel2 hover:border-gold/60 p-2.5 text-left transition-colors" onClick={() => submit(null, { email: d.email, password: 'demo1234' })}>
               <span className="w-8 h-8 rounded-lg bg-gold/12 text-gold flex items-center justify-center shrink-0" style={{ background: 'rgba(245,184,46,.12)' }}><d.icon size={16} /></span>
@@ -103,7 +93,7 @@ export default function Login() {
             </button>
           ))}
         </div>
-      </div>
+      </details>
     </Shell>
   );
 }

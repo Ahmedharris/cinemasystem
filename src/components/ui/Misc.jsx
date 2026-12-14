@@ -56,7 +56,7 @@ export function Tabs({ tabs, value, onChange, className = '' }) {
 
 export function PageHeader({ title, subtitle, actions, eyebrow }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
+    <div className="page-heading flex flex-wrap items-end justify-between gap-4 mb-6">
       <div>
         {eyebrow && <div className="eyebrow mb-1">{eyebrow}</div>}
         <h1 className="text-2xl sm:text-3xl font-bold">{title}</h1>
@@ -67,16 +67,14 @@ export function PageHeader({ title, subtitle, actions, eyebrow }) {
   );
 }
 
-export function StatCard({ icon: Icon, label, value, hint, tone = 'gold' }) {
-  const tones = { gold: 'bg-gold/15 text-gold', ok: 'bg-ok/15 text-ok', info: 'bg-info/15 text-info', bad: 'bg-bad/15 text-bad', warn: 'bg-warn/15 text-warn' };
+export function StatCard({ icon: Icon, label, value, hint, grouped = false }) {
   return (
-    <div className="card card-pad flex items-start gap-4">
-      <div className={`stat-icon ${tones[tone]}`}><Icon size={20} /></div>
-      <div className="min-w-0">
-        <div className="text-xs font-semibold text-fg3 uppercase tracking-wider">{label}</div>
-        <div className="text-2xl font-bold font-display mt-0.5 truncate">{value}</div>
-        {hint && <div className="text-xs text-fg2 mt-0.5">{hint}</div>}
+    <div className={`card-pad min-w-0 ${grouped ? '' : 'card'}`}>
+      <div className="metric-label flex items-center justify-between gap-2">
+        {label}<Icon className="text-fg3 shrink-0" size={17} strokeWidth={1.7} />
       </div>
+      <div className="metric-value mt-2">{value}</div>
+      {hint && <div className="text-xs text-fg3 mt-1">{hint}</div>}
     </div>
   );
 }
@@ -89,7 +87,7 @@ export function ProgressBar({ pct, tone }) {
 export function Avatar({ name, size = 36 }) {
   const initials = (name || '?').split(' ').filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
   return (
-    <span className="inline-flex items-center justify-center rounded-full bg-gradient-to-br from-gold to-orange-500 text-[#17110a] font-bold shrink-0" style={{ width: size, height: size, fontSize: size * 0.38 }}>
+    <span className="inline-flex items-center justify-center rounded-full bg-gold/15 text-gold font-semibold shrink-0" style={{ width: size, height: size, fontSize: size * 0.36 }}>
       {initials}
     </span>
   );

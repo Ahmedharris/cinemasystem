@@ -9,6 +9,9 @@ import { Field } from '../components/ui/Form';
 import { Spinner } from '../components/ui/Misc';
 import { api, fieldErrors } from '../lib/api';
 
+const EMAIL_RE = /^[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}$/;
+const isValidEmail = (v) => EMAIL_RE.test(String(v || '').trim());
+
 function Shell({ title, subtitle, children, footer }) {
   return (
     <div className="min-h-screen grid lg:grid-cols-2">
@@ -39,6 +42,7 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
+  const [errs, setErrs] = useState({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -51,21 +55,34 @@ export default function Login() {
   const submit = async (e) => {
     e.preventDefault();
     setError('');
-    if (!email || !password) { setError('Enter your email and password.'); return; }
+    const trimmedEmail = email.trim();
+    const er = {};
+    if (!trimmedEmail) er.email = 'Enter your email address.';
+    else if (!isValidEmail(trimmedEmail)) er.email = 'Enter a valid email address.';
+    if (!password) er.password = 'Enter your password.';
+    setErrs(er);
+    if (Object.keys(er).length) return;
     setBusy(true);
-    try { go(await login(email, password)); } catch (err) { setError(err.userMessage || 'Could not sign in.'); setBusy(false); }
+    try {
+      go(await login(trimmedEmail, password));
+    } catch (err) {
+      const server = fieldErrors(err);
+      if (Object.keys(server).length) setErrs(server);
+      else setError(err.userMessage || 'Could not sign in.');
+      setBusy(false);
+    }
   };
 
   return (
     <Shell title="Welcome back" subtitle="Sign in to book tickets and manage your bookings." footer={<>New to QISSA? <Link to="/register" state={loc.state} className="text-gold font-semibold">Create an account</Link></>}>
       <form onSubmit={submit} className="space-y-4" noValidate>
         {error && <div className="rounded-xl border border-bad/30 bg-bad/10 text-bad text-sm px-4 py-2.5">{error}</div>}
-        <Field label="Email">
-          <div className="relative"><Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-fg3" /><input className="input pl-10" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="username" autoFocus /></div>
+        <Field label="Email" error={errs.email}>
+          <div className="relative"><Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-fg3" /><input className={`input pl-10 ${errs.email ? 'input-error' : ''}`} type="email" value={email} onChange={(e) => { setEmail(e.target.value); setErrs((p) => ({ ...p, email: '' })); setError(''); }} placeholder="you@example.com" autoComplete="username" autoFocus /></div>
         </Field>
-        <Field label="Password">
+        <Field label="Password" error={errs.password}>
           <div className="relative"><Lock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-fg3" />
-            <input className="input pl-10 pr-11" type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" autoComplete="current-password" />
+            <input className={`input pl-10 pr-11 ${errs.password ? 'input-error' : ''}`} type={show ? 'text' : 'password'} value={password} onChange={(e) => { setPassword(e.target.value); setErrs((p) => ({ ...p, password: '' })); setError(''); }} placeholder="••••••••" autoComplete="current-password" />
             <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-fg3 hover:text-fg" onClick={() => setShow(!show)} aria-label="Show password">{show ? <EyeOff size={17} /> : <Eye size={17} />}</button></div>
         </Field>
         <div className="flex items-center justify-between text-sm">
@@ -93,7 +110,7 @@ export function Register() {
     e.preventDefault();
     const er = {};
     if (f.full_name.trim().length < 3) er.full_name = 'Please enter your full name.';
-    if (!/^\S+@\S+\.\S+$/.test(f.email)) er.email = 'Enter a valid email address.';
+    if (!isValidEmail(f.email)) er.email = 'Enter a valid email address.';
     if (f.phone && !/^[0-9+\-\s]{7,15}$/.test(f.phone)) er.phone = 'Enter a valid phone number.';
     if (f.password.length < 6) er.password = 'Use at least 6 characters.';
     if (f.password !== f.again) er.again = 'Passwords do not match.';
@@ -144,7 +161,7 @@ export function ForgotPassword() {
   const [devLink, setDevLink] = useState('');
   const submit = async (e) => {
     e.preventDefault();
-    if (!/^\S+@\S+\.\S+$/.test(email)) { setErr('Enter a valid email address.'); return; }
+    if (!isValidEmail(email)) { setErr('Enter a valid email address.'); return; }
     setBusy(true);
     try {
       const res = await api.post('/auth/forgot-password', { email: email.trim() });

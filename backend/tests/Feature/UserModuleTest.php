@@ -48,6 +48,10 @@ class UserModuleTest extends TestCase
 
     public function test_wrong_password_unknown_email_and_suspended_account_are_rejected(): void
     {
+        $this->postJson('/api/auth/login', ['email' => 'not-an-email', 'password' => 'demo1234'])
+            ->assertStatus(422)->assertJsonValidationErrors(['email']);
+        $this->postJson('/api/auth/login', ['email' => 'admin@localhost', 'password' => 'demo1234'])
+            ->assertStatus(422)->assertJsonValidationErrors(['email']);
         $this->postJson('/api/auth/login', ['email' => 'admin@qissa.pk', 'password' => 'nope'])->assertStatus(401);
         $this->postJson('/api/auth/login', ['email' => 'ghost@example.com', 'password' => 'demo1234'])->assertStatus(401);
         $this->postJson('/api/auth/login', ['email' => 'zainab.iqbal@example.com', 'password' => 'demo1234'])

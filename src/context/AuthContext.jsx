@@ -40,8 +40,8 @@ export function AuthProvider({ children }) {
     isAdmin: !!user && user.role === 'ADMIN',
     /** cinema_id the staff member is limited to (null = all cinemas) */
     cinemaScope: user && user.role !== 'ADMIN' && user.role !== 'CUSTOMER' ? user.cinema_id : null,
-    login: async (email, password) => startFrom(await api.post('/auth/login', { email, password })),
-    register: async ({ full_name, email, phone, password }) => startFrom(await api.post('/auth/register', { full_name, email, phone: phone || null, password })),
+    login: async (email, password) => startFrom(await api.post('/auth/login', { email: String(email || '').trim(), password })),
+    register: async ({ full_name, email, phone, password }) => startFrom(await api.post('/auth/register', { full_name, email: String(email || '').trim(), phone: phone || null, password })),
     logout: () => {
       discardCart(); // releases an unpaid seat hold on the server (needs the token, so it goes first)
       api.post('/auth/logout').catch(() => {});

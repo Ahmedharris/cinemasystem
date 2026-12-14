@@ -21,15 +21,20 @@ class AuthController extends Controller
 {
     use LogsAudit;
 
+    private const EMAIL_RULE = ['required', 'string', 'email', 'regex:/^[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\\.)+[A-Za-z]{2,}$/'];
+    private const EMAIL_MESSAGES = [
+        'email.email' => 'Enter a valid email address.',
+        'email.regex' => 'Enter a valid email address.',
+    ];
     private const PHONE_RULE = ['nullable', 'string', 'max:30', 'regex:/^[0-9+\-\s]{7,15}$/'];
 
     /* ------------------------------------------------------------------ POST /api/auth/login */
     public function login(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'email' => ['required', 'email'],
+            'email' => self::EMAIL_RULE,
             'password' => ['required', 'string'],
-        ]);
+        ], self::EMAIL_MESSAGES);
 
         // Look the account up by e-mail (the column is UNIQUE; the collation is case-insensitive).
         $user = DB::selectOne(
@@ -65,10 +70,10 @@ class AuthController extends Controller
     {
         $data = $request->validate([
             'full_name' => ['required', 'string', 'min:3', 'max:120'],
-            'email' => ['required', 'email', 'max:150'],
+            'email' => [...self::EMAIL_RULE, 'max:150'],
             'phone' => self::PHONE_RULE,
             'password' => ['required', 'string', 'min:6', 'max:72'],
-        ]);
+        ], self::EMAIL_MESSAGES);
         $email = trim($data['email']);
 
         $taken = DB::selectOne('SELECT user_id FROM user_account WHERE email = ?', [$email]);
@@ -156,7 +161,7 @@ class AuthController extends Controller
     /* ------------------------------------------------------- POST /api/auth/forgot-password */
     public function forgotPassword(Request $request): JsonResponse
     {
-        $data = $request->validate(['email' => ['required', 'email']]);
+        $data = $request->validate(['email' => self::EMAIL_RULE], self::EMAIL_MESSAGES);
 
         $user = DB::selectOne(
             "SELECT user_id, full_name, email FROM user_account WHERE email = ? AND account_status = 'ACTIVE'",
@@ -199,10 +204,10 @@ class AuthController extends Controller
     public function resetPassword(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'email' => ['required', 'email'],
+            'email' => self::EMAIL_RULE,
             'token' => ['required', 'string'],
             'password' => ['required', 'string', 'min:6', 'max:72'],
-        ]);
+        ], self::EMAIL_MESSAGES);
 
         $user = DB::selectOne(
             'SELECT user_id, reset_token_hash

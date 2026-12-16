@@ -43,7 +43,7 @@ export default function AdminLayout() {
   const loc = useLocation();
   const nav = useNavigate();
   const [open, setOpen] = useState(false);
-  const [theme, setTheme] = useStored('qissa_admin_theme', 'light');
+  const [theme, setTheme] = useStored('qissa_admin_mode', 'dark');
   const dark = theme === 'dark';
   useEffect(() => setOpen(false), [loc.pathname]);
   // the bookings of the staff member's cinema come from the server: refresh them whenever another admin page is opened

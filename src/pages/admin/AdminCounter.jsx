@@ -82,7 +82,7 @@ export default function AdminCounter() {
             <div className="flex flex-wrap items-center gap-3 mb-5">
               {!scope && <select className="select input-sm w-auto" value={cinema} onChange={(e) => { setCinema(Number(e.target.value)); pick(null); }}>{q.cinemas().map((c) => <option key={c.cinema_id} value={c.cinema_id}>{c.cinema_name}</option>)}</select>}
               <div className="flex overflow-x-auto gap-1.5 bg-panel2 p-1 rounded-xl border border-line">
-                {days.map((d) => <button key={d.date} onClick={() => { setDate(d.date); pick(null); }} aria-pressed={date === d.date} className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold ${date === d.date ? 'bg-gold text-white' : 'text-fg2'}`}>{d.label}</button>)}
+                {days.map((d) => <button key={d.date} onClick={() => { setDate(d.date); pick(null); }} aria-pressed={date === d.date} className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold ${date === d.date ? 'bg-gold text-[var(--on-accent,white)]' : 'text-fg2'}`}>{d.label}</button>)}
               </div>
               <span className="text-xs text-fg3 ml-auto">{shows.length} shows available</span>
             </div>

@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Ticket, ScanLine, ListChecks, Film, CalendarClock, Building2, Popcorn, Percent, CreditCard, BarChart3, Users, ScrollText, Menu, X, ExternalLink, LogOut, ShieldAlert, MapPin, RotateCcw } from 'lucide-react';
+import { LayoutDashboard, Ticket, ScanLine, ListChecks, Film, CalendarClock, Building2, Popcorn, Percent, CreditCard, BarChart3, Users, ScrollText, Menu, X, ExternalLink, LogOut, ShieldAlert, MapPin, RotateCcw, Sun, Moon } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useUI } from '../context/UIContext';
 import { Logo } from './Navbar';
 import { Avatar, EmptyState } from './ui/Misc';
 import { q, resetDemoData } from '../lib/db';
-import { useDb } from '../hooks/useDb';
+import { useDb, useStored } from '../hooks/useDb';
 import { loadBookings } from '../lib/bookings';
 import { titleCase } from '../lib/format';
 
@@ -43,6 +43,8 @@ export default function AdminLayout() {
   const loc = useLocation();
   const nav = useNavigate();
   const [open, setOpen] = useState(false);
+  const [theme, setTheme] = useStored('qissa_admin_theme', 'light');
+  const dark = theme === 'dark';
   useEffect(() => setOpen(false), [loc.pathname]);
   // the bookings of the staff member's cinema come from the server: refresh them whenever another admin page is opened
   useEffect(() => { if (isStaff) loadBookings(); }, [loc.pathname, isStaff]);
@@ -87,7 +89,7 @@ export default function AdminLayout() {
   );
 
   return (
-    <div className="staff-portal min-h-screen lg:pl-60">
+    <div className={`staff-portal ${dark ? 'staff-dark' : ''} min-h-screen lg:pl-60`}>
       <aside className="hidden lg:block fixed inset-y-0 left-0 w-60 bg-panel border-r border-line z-30 no-print">{sidebar}</aside>
       {open && (
         <div className="lg:hidden fixed inset-0 z-50 no-print">
@@ -102,8 +104,30 @@ export default function AdminLayout() {
           <span className="font-medium">{current?.label}</span>
         </div>
         <div className="ml-auto flex items-center gap-3">
-          <span className="flex gap-2 items-center text-xs text-fg2"><MapPin size={15} /> {scopeName}</span>
-          <div className="flex items-center gap-2.5 pl-4 sm:ml-2 border-l border-line">
+          <span className="hidden sm:flex gap-2 items-center text-xs text-fg2"><MapPin size={15} /> {scopeName}</span>
+          <div className="inline-flex items-center rounded-lg border border-line bg-panel2 p-0.5" role="group" aria-label="Admin theme">
+            <button
+              type="button"
+              onClick={() => setTheme('light')}
+              aria-pressed={!dark}
+              title="Light mode"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${!dark ? 'bg-panel text-fg shadow-xs' : 'text-fg3 hover:text-fg'}`}
+            >
+              <Sun size={14} />
+              <span className="hidden sm:inline">Light</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTheme('dark')}
+              aria-pressed={dark}
+              title="Dark mode"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${dark ? 'bg-panel text-fg shadow-xs' : 'text-fg3 hover:text-fg'}`}
+            >
+              <Moon size={14} />
+              <span className="hidden sm:inline">Dark</span>
+            </button>
+          </div>
+          <div className="flex items-center gap-2.5 pl-4 sm:ml-1 border-l border-line">
             <Avatar name={user.full_name} size={34} />
             <div className="hidden md:block leading-tight"><div className="text-sm font-semibold">{user.full_name}</div><div className="text-[11px] text-fg3">{titleCase(user.role)}</div></div>
           </div>

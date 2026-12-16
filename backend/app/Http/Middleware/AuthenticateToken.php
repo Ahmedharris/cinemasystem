@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Protects a route: the request must carry "Authorization: Bearer <token>" for an
+ * Protects a : the request must carry "Authorization: Bearer <token>" for an
  * ACTIVE account. The signed-in user is stored in $request->attributes['auth_user'].
  */
 class AuthenticateToken

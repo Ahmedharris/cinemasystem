@@ -22,7 +22,7 @@ class AuthenticateToken
             return $this->deny('Please sign in to continue.');
         }
 
-        // The user is read from the database on every request, so a suspended or
+        // The user is read from the database on every request, so a suspended o
         // deleted account (or a changed password) takes effect immediately.
         $user = DB::selectOne(
             'SELECT user_id, role, cinema_id, full_name, email, phone, password_hash,
